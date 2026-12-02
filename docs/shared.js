@@ -375,6 +375,14 @@
     list.forEach(function (f) {
       var s = qtyStepper({ id: opts.id + '-' + f.key, label: f.name, flavour: f.key, zero: true, max: max });
       s.node.classList.add('qty--flavour');
+      // opts.photos: { key: image address } shows that flavour's pouch beside its stepper,
+      // and the row lights up once some are chosen (the order page; Greg's form has none).
+      var photo = opts.photos && opts.photos[f.key];
+      if (photo) {
+        s.node.classList.add('qty--photo');
+        s.node.insertBefore(el('img', { class: 'qty-photo', src: photo, alt: '', width: '120', height: '192', decoding: 'async' }), s.node.firstChild);
+        s.onChange(function (n) { s.node.classList.toggle('is-picked', n > 0); });
+      }
       s.onChange(changed);
       steppers[f.key] = s;
       node.appendChild(s.node);

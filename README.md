@@ -19,6 +19,7 @@ Instagram bio  ->  Order page (GitHub Pages)  ->  Apps Script web app  ->  Googl
 | `docs/index.html` | The shop page customers use: the label hero, how to use, and the order form |
 | `docs/shop.css` | The shop page's look (brand colours, label hero). `app.css` is shared with Greg's page |
 | `docs/img/` | The shop page photo (`gels.jpg`) and the link preview picture (`share.jpg`) |
+| `docs/img/gels/` | Cut-out photos of the real pouches, one per flavour (360 and 720 pixels wide), shown on the flavour cards and beside each flavour when ordering. A new flavour needs a `gel-<flavour>-360.webp` and `-720.webp` here, and its name added to `pouchPhotos()` in `order.js` |
 | `docs/orderstrialpage/` | A trial copy of the shop page, at `/orderstrialpage/`, for trying out changes. Its page, styles and scripts are its own copies, so changing them never touches the real page. It shares `docs/img/`, `docs/fonts/` and `config.js`. It is a **demo** (`demo.js`): it shows the live prices and collection times, but placing an order creates nothing, sends no email and saves nothing. Hidden from search engines and not linked from anywhere |
 | `docs/admin.html` | Greg's page: orders, new DM order, settings |
 | `docs/config.js` | The one file you edit on the website side: the web app address |
