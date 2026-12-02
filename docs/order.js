@@ -443,7 +443,7 @@
   }
 
   function buildForm() {
-    stepper = SJ.flavourPicker({ id: 'qty', list: SJ.flavoursFor(config), legend: 'Choose your flavours' });
+    stepper = SJ.flavourPicker({ id: 'qty', list: SJ.flavoursFor(config), legend: 'Choose your flavours', photos: pouchPhotos() });
     $('qty-slot').appendChild(stepper.node);
     stepper.onChange(function () {
       renderBag();
@@ -1594,6 +1594,18 @@
     $('foot-ig').appendChild(link);
     $('foot-ig').hidden = false;
   })();
+
+  // The pouch photos for the flavour picker, found next to this script so they work from
+  // checkout/ as well. A flavour with no photo just shows its name.
+  function pouchPhotos() {
+    var me = document.querySelector('script[src*="order.js"]');
+    var base = me ? me.src : location.href;
+    var out = {};
+    ['orange', 'cranberry'].forEach(function (key) {
+      out[key] = new URL('img/gels/gel-' + key + '-360.webp', base).href;
+    });
+    return out;
+  }
 
   // Tapping a flavour card shows its ingredients; tapping again hides them.
   Array.prototype.forEach.call(document.querySelectorAll('.flav-more'), function (btn) {

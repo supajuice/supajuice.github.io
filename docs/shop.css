@@ -798,6 +798,28 @@ html:has(body.shop) {
   .flav-inner { grid-template-columns: 1fr 1.1fr; gap: 48px; }
 }
 
+/* The real pouch on each card, like a catalogue shot: side by side even on a phone,
+   tipped a little. Ingredients still cover the whole card when shown. */
+.flav-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.flav-card { padding: 16px 16px 20px; gap: 12px; justify-content: flex-start; }
+.flav-card .tag--big { font-size: 1.5rem; }
+.flav-pouch {
+  display: block;
+  width: auto;
+  height: 200px;
+  max-width: 100%;
+  margin: 4px auto 4px;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 14px rgba(14, 26, 61, 0.35));
+  transform: rotate(-4deg);
+}
+.flav-card--cranberry .flav-pouch { transform: rotate(4deg); }
+@media (min-width: 52rem) {
+  .flav-card { padding: 22px 22px 24px; }
+  .flav-card .tag--big { font-size: 1.875rem; }
+  .flav-pouch { height: 260px; }
+}
+
 /* ---------- How to use ---------- */
 
 .how { background: var(--blue); color: #fff; padding: 64px 0; }
@@ -1019,6 +1041,34 @@ html:has(body.shop) {
 }
 .shop .qty-label[data-flavour='orange'] { --flavour: var(--orange); }
 .shop .qty-label[data-flavour='cranberry'] { --flavour: var(--cranberry); }
+
+/* Each flavour row shows its real pouch. Once one is in the bag the pouch stands up
+   and the row turns sunny, so it is easy to see what has been picked. */
+.shop .qty--photo {
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 0;
+  padding: 6px 10px 6px 8px;
+  border: 3px solid transparent;
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+.shop .qty--photo .qty-label::before { display: none; }
+.shop .qty--photo .qty-label { font-size: 1.375rem; }
+.shop .qty--photo .qty-controls { gap: 4px; }
+.shop .qty-photo {
+  grid-row: span 2;
+  width: 46px;
+  height: 74px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 6px rgba(14, 26, 61, 0.25));
+  transform: rotate(-6deg) scale(0.92);
+  transition: transform 260ms cubic-bezier(.2, .8, .2, 1.4);
+}
+.shop .qty--photo.is-picked { background: var(--sun-soft); border-color: var(--blue); }
+.shop .qty--photo.is-picked .qty-photo { transform: rotate(0deg) scale(1.06); }
+@media (prefers-reduced-motion: reduce) {
+  .shop .qty--photo, .shop .qty-photo { transition: none; }
+}
 .shop .qty-btn {
   border: 0;
   background: var(--blue);
