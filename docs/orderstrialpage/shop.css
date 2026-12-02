@@ -827,6 +827,17 @@ html:has(body.shop) {
   .flav-pouch { height: 260px; }
 }
 
+/* Trial: white cards so the pouch photos sit on white, with the flavour's colour only in
+   the border and the name tag. The ingredients panel is white too (it inherits the card). */
+.flav-card--orange,
+.flav-card--cranberry { background: #fff; color: var(--navy); border: 4px solid var(--flavour); }
+.flav-card--orange { --flavour: var(--orange); }
+.flav-card--cranberry { --flavour: var(--cranberry); }
+.flav-card--orange .tag { background: var(--orange); color: var(--navy); }
+.flav-card--cranberry .tag { background: var(--cranberry); color: #fff; }
+.flav-card .flav-pouch { filter: drop-shadow(0 12px 12px rgba(14, 26, 61, 0.22)); }
+.flav-card .flav-more:focus-visible::after { outline-color: var(--flavour); }
+
 /* ---------- How to use ---------- */
 
 .how { background: var(--blue); color: #fff; padding: 64px 0; }
