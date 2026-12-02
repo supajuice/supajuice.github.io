@@ -215,7 +215,7 @@
   function trialQuery() {
     var q = new URLSearchParams(location.search);
     var keep = new URLSearchParams();
-    ['window', 'late'].forEach(function (k) { if (q.get(k)) keep.set(k, q.get(k)); });
+    ['window', 'late', 'yellow'].forEach(function (k) { if (q.get(k)) keep.set(k, q.get(k)); });
     var t = keep.toString();
     return t ? '?' + t : '';
   }
@@ -234,11 +234,11 @@
       return;
     }
     if (!bag || !bag.flavours) {
-      if (!SJ.store.get(LAST_KEY)) location.replace('../#order'); // else init shows the order just placed
+      if (!SJ.store.get(LAST_KEY)) location.replace('../' + trialQuery() + '#order'); // else init shows the order just placed
       return;
     }
     stepper.set(bag.flavours);
-    if (stepper.total() < stepper.min() || stepper.total() > stepper.max()) { location.replace('../#order'); return; }
+    if (stepper.total() < stepper.min() || stepper.total() > stepper.max()) { location.replace('../' + trialQuery() + '#order'); return; }
     bagApplied = true;
     showStep('checkout', false);
     restoreForm();
@@ -444,7 +444,7 @@
   }
 
   function buildForm() {
-    stepper = SJ.flavourPicker({ id: 'qty', list: SJ.flavoursFor(config), legend: 'Choose your flavours' });
+    stepper = SJ.flavourPicker({ id: 'qty', list: SJ.flavoursFor(config), legend: 'Choose your flavours', photos: pouchPhotos() });
     $('qty-slot').appendChild(stepper.node);
     stepper.onChange(function () {
       renderBag();
@@ -1700,6 +1700,18 @@
     $('foot-ig').appendChild(link);
     $('foot-ig').hidden = false;
   })();
+
+  // The pouch photos for the flavour picker, in docs/img/gels/ (one folder up from this
+  // script), so they work from checkout/ as well. A flavour with no photo just shows its name.
+  function pouchPhotos() {
+    var me = document.querySelector('script[src*="order.js"]');
+    var base = me ? me.src : location.href;
+    var out = {};
+    ['orange', 'cranberry'].forEach(function (key) {
+      out[key] = new URL('../img/gels/gel-' + key + '-360.webp', base).href;
+    });
+    return out;
+  }
 
   // Tapping a flavour card shows its ingredients; tapping again hides them.
   Array.prototype.forEach.call(document.querySelectorAll('.flav-more'), function (btn) {

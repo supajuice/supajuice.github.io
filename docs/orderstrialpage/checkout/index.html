@@ -10,8 +10,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Checkout · Supa Juice (trial)</title>
   <meta name="description" content="Energy gels made fresh every week in Cape Town with real juice and jam. For runs, rides, hikes, gym sessions and whatever else gets you moving. Tasty, easy on the stomach, simple.">
-  <meta name="theme-color" content="#FFD21F" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#FFD21F" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F7D64E" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#F7D64E" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="Supa Juice energy gels">
   <meta property="og:description" content="Tasty gels made from juice, syrup and jam. Easy on the stomach, no nutrition degree required.">
   <meta property="og:image" content="../../img/share.jpg">
@@ -19,9 +19,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="../../img/icon-192.png">
   <link rel="apple-touch-icon" href="../../img/apple-touch-icon.png">
   <link rel="stylesheet" href="../app.css?v=20261112a">
-  <link rel="stylesheet" href="../shop.css?v=20261125b">
+  <link rel="stylesheet" href="../shop.css?v=20261202gels">
 </head>
 <body class="shop shop--checkout" data-page="checkout">
+  <script>/* Trial page: ?yellow=b, c or live picks the yellow to compare (see shop.css). */(function(){var y=new URLSearchParams(location.search).get('yellow');if(/^(b|c|live)$/.test(y||''))document.body.setAttribute('data-yellow',y);})();</script>
   <a class="skip" href="#order">Skip to checkout</a>
 
   <!-- A quiet header: nothing to wander off to, only the way back to the bag. -->
@@ -339,8 +340,8 @@
   </footer>
 
   <script src="../../config.js?v=20261112a"></script>
-  <script src="../shared.js?v=20261112a"></script>
+  <script src="../shared.js?v=20261202gels"></script>
   <script src="../demo.js?v=20261126window"></script>
-  <script src="../order.js?v=20261126window"></script>
+  <script src="../order.js?v=20261202gels"></script>
 </body>
 </html>
