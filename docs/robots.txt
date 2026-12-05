@@ -1,0 +1,9 @@
+# supajuice.co.za: search engines and AI assistants may read the public pages.
+# The order admin, checkout and the trial page stay out of search results.
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /checkout/
+Disallow: /orderstrialpage/
+
+Sitemap: https://supajuice.co.za/sitemap.xml
