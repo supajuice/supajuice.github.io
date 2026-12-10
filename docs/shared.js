@@ -476,11 +476,13 @@
   //   opts.fee      a fee to use instead of the usual one (Greg's DM orders)
   //   opts.discount a discount code: { code, percent, delivery }. Free delivery leaves a collection as it is.
   //   opts.flavours "3 Orange, 2 Cranberry", shown under the sachets
+  //   opts.free     free delivery for a big order, with why: "20+ gels"
   function renderSummary(dl, c, qty, opts) {
     opts = opts || {};
     var sym = c.currency;
     var d = opts.discount || null;
-    var freeDelivery = !!(d && d.delivery && !opts.collect);
+    var codeFree = !!(d && d.delivery);
+    var freeDelivery = !!((codeFree || opts.free) && !opts.collect);
     var percent = d && !d.delivery ? d.percent : 0;
     var quote = !!opts.quote && !opts.collect && !freeDelivery;
     // A collection is free unless a collection fee is given (the box, with Pudo fees on).
@@ -488,7 +490,7 @@
       : opts.collect ? (typeof opts.collectFee === 'number' ? opts.collectFee : 0)
       : typeof opts.fee === 'number' ? opts.fee : c.fee;
     var total = totalFor(qty, c.price, fee, percent);
-    var feeText = freeDelivery ? 'Free (' + d.code + ')'
+    var feeText = freeDelivery ? 'Free (' + (codeFree ? d.code : opts.free) + ')'
       : opts.feeText || (quote ? (c.fee > 0 ? 'From ' + money(c.fee, sym) : 'Confirmed later') : (fee > 0 ? money(fee, sym) : 'Free'));
     clear(dl);
     dl.appendChild(el('div', { class: 'summary-row' },

@@ -13,7 +13,7 @@ test.after(async () => { if (browser) await browser.close(); });
 // A fresh fake service, browser context and page for one test. Everything is closed afterwards.
 async function open(t, opts) {
   opts = opts || {};
-  const dev = await startDevServer({ mode: opts.mode || 'seeded', latency: opts.latency || 0, fee: opts.fee, quote: opts.quote, collections: opts.collections, cardPay: opts.cardPay, courier: opts.courier, pudo: opts.pudo, lockerFees: opts.lockerFees });
+  const dev = await startDevServer({ mode: opts.mode || 'seeded', latency: opts.latency || 0, fee: opts.fee, quote: opts.quote, collections: opts.collections, cardPay: opts.cardPay, courier: opts.courier, pudo: opts.pudo, lockerFees: opts.lockerFees, freeFrom: opts.freeFrom });
   const ctx = await browser.newContext({
     viewport: { width: opts.width || 390, height: opts.height || 844 },
     deviceScaleFactor: 1,
@@ -2557,7 +2557,7 @@ test('admin: settings show the current values and the order page link', async (t
   });
   assert.deepEqual(values, {
     price: '40', delivery_fee: '30', delivery_quote: 'on',
-    locker_fees: '', min_quantity: '1', max_quantity: '20',
+    locker_fees: '', free_delivery_from: '0', min_quantity: '1', max_quantity: '20',
     courier_from: '', courier_extra: '0',
     collection_note: 'Sea Point', collection_address: '', collection_slot_minutes: '30', collection_per_slot: '1', collection_reminders: 'on',
     bank_name: 'Test Bank', account_holder: 'G Bolus', account_number: '0012345678', branch_code: '250655',
@@ -3400,3 +3400,35 @@ test('order page: with card payments, Greg is not emailed until it is paid, and 
   noErrors(errors);
 });
 
+
+test('order page: delivery is free from 20 gels, and the bag says how many more to add', async (t) => {
+  const { dev, page, errors } = await openKiosk(t, { mode: 'ready', freeFrom: 20 });
+  await page.waitForSelector('#order-form:not([hidden])');
+  await setBag(page, { orange: 16 });
+  assert.equal(await text(page, '#free-nudge'), 'Add 4 more gels for free delivery');
+  await setBag(page, { orange: 19 });
+  assert.equal(await text(page, '#free-nudge'), 'Add 1 more gel for free delivery');
+  await setBag(page, { orange: 12, cranberry: 8 });
+  assert.equal(await text(page, '#free-nudge'), 'You get free delivery 🎉');
+  await toCheckout(page, { orange: 12, cranberry: 8 });
+  await choose(page, 'deliver');
+  await showBag(page);
+  assert.match(await text(page, '#summary'), /Delivery\s+Free \(20\+ gels\)/);
+  assert.equal(await text(page, '#submit'), 'Place order for R800');
+  await fillKiosk(page, {});
+  await submitKiosk(page);
+  await page.waitForSelector('#view-done:not([hidden])');
+  const row = orderRows(dev).slice(-1)[0];
+  assert.deepEqual([row.Status, row['Delivery fee'], row.Total, row.Qty], ['Awaiting payment', 0, 800, 20]);
+  noErrors(errors);
+});
+
+test('order page: with free delivery on, the door and locker buttons say so', async (t) => {
+  const { page } = await openKiosk(t, { mode: 'ready', freeFrom: 20 });
+  await toCheckout(page, { orange: 5 });
+  assert.equal(await text(page, '#choose-deliver-sub'), 'R30 · free on 20+');
+  await choose(page, 'deliver');
+  await showBag(page);
+  assert.equal(await text(page, '#free-nudge-summary'), 'Add 15 more gels for free delivery');
+  assert.match(await text(page, '#summary'), /Delivery\s+R30/);
+});

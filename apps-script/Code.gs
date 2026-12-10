@@ -106,6 +106,7 @@ const SETTING_DEFS = [
   { key: 'delivery_fee', value: '0', note: 'Delivery fee per order. 0 means free delivery. When fees are confirmed per order, customers see it as "from" and it is suggested when you accept a request.' },
   { key: 'delivery_quote', value: 'yes', note: 'yes: delivery orders from the order page wait for you to set the fee and accept them. no: the delivery fee above is charged straight away.' },
   { key: 'locker_fees', value: '', note: 'Fixed prices for delivery to a Pudo locker: the most sachets, then the price, separated by commas. For example "15 90, 40 120": up to 15 sachets R90, up to 40 R120. These are charged straight away. Bigger orders wait for you to set the fee. Blank: lockers work like door delivery.' },
+  { key: 'free_delivery_from', value: '20', note: 'Free delivery (to the door or a Pudo locker) for orders of this many sachets or more. The order page tells customers how many more to add. 0 means no free delivery.' },
   { key: 'currency_symbol', value: 'R', note: 'Shown before amounts.' },
   { key: 'collection_note', value: 'Sea Point', note: 'REQUIRED. Where customers collect, for example "Sea Point". Shown on the order page. Collection is free.' },
   { key: 'collection_address', value: '', note: 'Optional. The full street address for collections. Kept off the order page: customers get it once they place an order, on their invoice email and calendar invite. Blank: the collection place above is used.' },
@@ -355,14 +356,16 @@ function createOrder_(body, source) {
     if (codeProblem) throw fail_('bad_code', codeProblem + ' Remove it to order without it.', { config: publicConfig_(settings, freeSlots_(settings, sheet)) });
     const freeDelivery = !!(code && code.delivery && !collect);
     const percent = code && !code.delivery ? code.percent : 0;
+    // Free delivery (door or locker) for big orders. It works alongside a discount code.
+    const freeShip = kiosk && !collect && settings.freeDeliveryFrom > 0 && qty >= settings.freeDeliveryFrom;
     // Fixed Pudo locker prices: charged straight away, up to the last one. Bigger orders are a request.
-    const lockerRates = kiosk && toLocker && !pudo && !freeDelivery && settings.lockerFees.length > 0;
+    const lockerRates = kiosk && toLocker && !pudo && !freeDelivery && !freeShip && settings.lockerFees.length > 0;
     const lockerFee = lockerRates ? lockerFeeFor_(settings.lockerFees, qty) : null;
     // Door delivery priced by The Courier Guy. If it could not be priced, Greg sets the fee.
-    const courierFee = courier && courier.quote && !freeDelivery ? courier.quote.fee : null;
-    const request = kiosk && !collect && !freeDelivery && (courier ? courierFee === null
+    const courierFee = courier && courier.quote && !freeDelivery && !freeShip ? courier.quote.fee : null;
+    const request = kiosk && !collect && !freeDelivery && !freeShip && (courier ? courierFee === null
       : !pudo && (lockerRates ? lockerFee === null : settings.quote));
-    const fee = freeDelivery ? 0 : courierFee !== null ? courierFee
+    const fee = freeDelivery || freeShip ? 0 : courierFee !== null ? courierFee
       : courier ? 0
       : pudo ? (collect ? tier.collect : toLocker ? tier.locker : tier.door)
       : lockerFee !== null ? lockerFee
@@ -372,7 +375,7 @@ function createOrder_(body, source) {
 
     // The total the customer saw must still be the real total.
     if (kiosk && body.expectedTotal !== undefined && Math.round(Number(body.expectedTotal) * 100) !== totalCents) {
-      if (courier && !freeDelivery) {
+      if (courier && !freeDelivery && !freeShip) {
         throw fail_('quote_changed', courierFee === null
           ? 'We could not get a delivery price for your address just now. You can still order: we will email you the delivery fee.'
           : 'The delivery price for your address is now ' + money_(courierFee, settings.currency) + '. Check the new total, then place your order again.',
@@ -2008,6 +2011,12 @@ function parseLockerFees_(text) {
   return out;
 }
 
+// Free delivery from this many sachets. 0 when off, or when no order could reach it.
+function freeDeliveryFrom_(text, maxQty) {
+  const n = Math.floor(parseNumber_(text, 0));
+  return isFinite(n) && n >= 1 && n <= maxQty ? n : 0;
+}
+
 // The locker price for this many sachets, or null when it is more than the last price covers.
 function lockerFeeFor_(fees, qty) {
   for (let i = 0; i < fees.length; i++) if (qty <= fees[i].upTo) return fees[i].fee;
@@ -2037,6 +2046,7 @@ function readTypedSettings_() {
     quote: String(raw.delivery_quote).toLowerCase() !== 'no',
     ship: shipTable_(raw),
     lockerFees: parseLockerFees_(raw.locker_fees) || [],
+    freeDeliveryFrom: freeDeliveryFrom_(raw.free_delivery_from, maxQty),
     codes: parseCodes_(raw.discount_codes) || [],
     codeCustomers: parseCodeCustomers_(raw.code_customers),
     // A minimum above the maximum (possible by editing the sheet) is pulled down to the maximum.
@@ -2067,6 +2077,7 @@ function publicConfig_(s, slots) {
     // Pudo fees by number of sachets: [{ upTo, door, locker, collect }]. Box costs are inside them.
     // Fixed Pudo locker prices: [{ upTo, fee }]. More sachets than the last one wait for Greg's price.
     lockerFees: s.ship.on ? [] : s.lockerFees,
+    freeDeliveryFrom: s.freeDeliveryFrom, // free delivery (door or locker) from this many sachets, 0 when off
     ship: s.ship.on ? { tiers: s.ship.tiers.map(function (t) { return { upTo: t.upTo, door: t.door, locker: t.locker, collect: t.collect }; }) } : null,
     minQty: s.minQty,
     maxQty: s.maxQty,
@@ -2250,6 +2261,12 @@ function validateSetting_(key, value) {
     case 'code_customers': {
       const map = parseCodeCustomers_(value);
       return Object.keys(map).map(function (c) { return c + ': ' + map[c].join(', '); }).join('; ');
+    }
+    case 'free_delivery_from': {
+      if (text === '') return '0';
+      const n = parseNumber_(text, NaN);
+      if (!isFinite(n) || Math.floor(n) !== n || n < 0 || n > 200) throw fail_('invalid', 'Free delivery must be a whole number of sachets from 0 to 200. Use 0 to turn it off.');
+      return String(n);
     }
     case 'locker_fees': {
       const fees = parseLockerFees_(text);

@@ -1757,3 +1757,22 @@ html:has(body.shop) {
   .shop .qty-label { font-size: 1.3125rem; }
   .shop .qty-controls { gap: 6px; }
 }
+
+/* Free delivery nudge: "Add 4 more gels for free delivery" */
+.shop .free-nudge {
+  margin: 0;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--radius);
+  background: var(--sun-soft);
+  border: 1px dashed var(--blue);
+  color: var(--blue-deep);
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-align: center;
+}
+.shop .free-nudge--yes {
+  background: var(--blue);
+  border-style: solid;
+  color: #ffffff;
+}
+.shop .bagpanel .free-nudge { margin-top: 0.75rem; }

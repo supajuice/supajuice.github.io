@@ -131,7 +131,8 @@ function build(mode, opts) {
         alert_email: 'greg@example.com',
         collection_note: 'Sea Point',
         delivery_quote: 'no', // the sample orders below were placed with a fixed fee
-        pudo_shipping: 'no'
+        pudo_shipping: 'no',
+        free_delivery_from: String(opts.freeFrom || 0) // free delivery for big orders: off unless a test turns it on
       }, BANK)
     }));
   }

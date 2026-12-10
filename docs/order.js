@@ -279,6 +279,7 @@
       : qty > max ? 'At most ' + max + ' gels per order'
       : 'Checkout';
     $('bag-panel-title').textContent = qty ? 'Your bag (' + qty + ')' : 'Your bag';
+    renderNudge();
   }
 
   function showStep(next, focus) {
@@ -394,7 +395,7 @@
   async function finishDelivery() {
     var d = readForm();
     var problem = deliveryProblem(d);
-    if (!problem && courierOn() && !freeDeliveryCode() && ship.status !== 'ok' && ship.status !== 'error') {
+    if (!problem && courierOn() && !freeDelivery() && ship.status !== 'ok' && ship.status !== 'error') {
       // The door price comes from The Courier Guy: wait for it, so the next parts show the real total.
       $('step-delivery-next').disabled = true;
       $('step-delivery-next').textContent = 'Getting your delivery price…';
@@ -542,6 +543,46 @@
     return !!(discount && discount.delivery);
   }
 
+  // ---------- Free delivery for big orders ----------
+
+  // Delivery (door or locker) is free from this many gels. 0 when the shop has it off.
+  function freeFrom() {
+    return config && config.freeDeliveryFrom > 0 ? config.freeDeliveryFrom : 0;
+  }
+
+  // This order is big enough for free delivery (collection is always free anyway).
+  function freeShip() {
+    return !!(choice && !collecting() && freeFrom() && stepper && stepper.total() >= freeFrom());
+  }
+
+  // No delivery fee: a free delivery code, or a big enough order.
+  function freeDelivery() {
+    return freeDeliveryCode() || freeShip();
+  }
+
+  // "Add 4 more gels for free delivery", or that it is free. Hidden for collection.
+  function freeNudgeText() {
+    var from = freeFrom();
+    if (!from || !stepper || collecting()) return '';
+    var qty = stepper.total();
+    if (qty >= from) return 'You get free delivery 🎉';
+    if (!qty) return 'Free delivery on ' + from + '+ gels';
+    var more = from - qty;
+    return 'Add ' + more + ' more gel' + (more === 1 ? '' : 's') + ' for free delivery';
+  }
+
+  function renderNudge() {
+    var text = freeNudgeText();
+    var reached = !!text && stepper.total() >= freeFrom();
+    ['free-nudge', 'free-nudge-summary'].forEach(function (id) {
+      var n = $(id);
+      if (!n) return;
+      n.textContent = text;
+      n.hidden = !text;
+      n.classList.toggle('free-nudge--yes', reached);
+    });
+  }
+
   // Shows the code box when the shop has a live code, and what the applied code does.
   function syncCode(message) {
     $('code-field').hidden = (!(config && config.codesOn) && !discount) || viaLink();
@@ -615,7 +656,7 @@
 
   // A delivery whose fee Greg confirms after the order: it is sent as a request.
   function quoting() {
-    if (collecting() || freeDeliveryCode() || !config) return false;
+    if (collecting() || freeDelivery() || !config) return false;
     if (courierOn()) return ship.status === 'error';
     if (choice === 'locker' && lockerRates()) return lockerFee() === null;
     return !!config.quote;
@@ -749,17 +790,18 @@
     $('ship').hidden = !on;
     if (!on) return;
     var card = $('ship-card');
-    var free = freeDeliveryCode();
+    var free = freeDelivery();
     card.className = 'ship-card ship-card--' + ship.status;
     $('ship-name').textContent = ship.status === 'ok' ? 'The Courier Guy · ' + ship.data.service : 'The Courier Guy';
     // A range, never a date: the courier's own date leaves out the time to make the batch.
-    $('ship-sub').textContent = ship.status === 'ok' ? 'To your door in ' + DOOR_DAYS
+    $('ship-sub').textContent = freeShip() ? 'To your door in ' + DOOR_DAYS + ' · free on ' + freeFrom() + '+ gels'
+      : ship.status === 'ok' ? 'To your door in ' + DOOR_DAYS
       : ship.status === 'loading' ? 'Getting the price for your address…'
       : ship.status === 'error' ? ship.message + ' You can still order: we will email you the delivery fee.'
       : doorProblem(readDoor()) ? 'Enter your address to see the delivery price.'
       : 'Choose your gels to see the delivery price.';
-    $('ship-fee').textContent = ship.status === 'ok' ? (free ? 'Free' : SJ.money(ship.data.fee, config.currency)) : '';
-    $('ship-retry').hidden = !(ship.status === 'error' && ship.retry);
+    $('ship-fee').textContent = free ? 'Free' : ship.status === 'ok' ? SJ.money(ship.data.fee, config.currency) : '';
+    $('ship-retry').hidden = free || !(ship.status === 'error' && ship.retry);
   }
 
   // The door fee the customer sees and is charged, or null while it is not known.
@@ -861,6 +903,12 @@
       $('choose-locker-sub').textContent = pudo ? 'From ' + SJ.money(pudoFrom('locker'), config.currency)
         : lockerRates() ? 'From ' + SJ.money(config.lockerFees[0].fee, config.currency)
         : quoteFromText('locker') || deliveryText(config);
+      if (freeFrom()) {
+        var freeNote = ' · free on ' + freeFrom() + '+';
+        ['choose-deliver-sub', 'choose-locker-sub'].forEach(function (id) {
+          if ($(id).textContent !== 'Free') $(id).textContent += freeNote;
+        });
+      }
     }
     $('chosen-text').textContent = collect ? 'Collect' + (place ? ' from ' + place : '')
       : choice === 'locker' ? 'Send to a Pudo locker'
@@ -942,12 +990,14 @@
       opts.feeText = quoteFromText(choice === 'locker' ? 'locker' : 'door');
     }
     opts.discount = discount;
+    if (freeShip()) opts.free = freeFrom() + '+ gels';
     opts.flavours = SJ.flavourText(stepper.get(), stepper.list);
     var qty = stepper.total();
     var total = SJ.renderSummary($('summary'), config, qty, opts);
     $('bag-toggle-total').textContent = SJ.money(total, config.currency);
     renderShip();
-    var waiting = courierOn() && !quote && shipFee() === null && !freeDeliveryCode();
+    renderNudge();
+    var waiting = courierOn() && !quote && shipFee() === null && !freeDelivery();
     if (!busy) {
       $('submit').textContent = qty < stepper.min() ? 'Choose at least ' + (stepper.min() === 1 ? '1 gel' : stepper.min() + ' gels')
         : waiting ? 'Place order for ' + SJ.money(total, config.currency) + ' + delivery'
@@ -1079,7 +1129,7 @@
     if (part !== 'pay') return;
 
     // A door order waits for its delivery price, so the customer is charged what they see.
-    if (courierOn() && !freeDeliveryCode() && ship.status !== 'ok' && ship.status !== 'error') {
+    if (courierOn() && !freeDelivery() && ship.status !== 'ok' && ship.status !== 'error') {
       setSubmitting(true);
       askShip(true);
       try { if (shipAsk) await shipAsk; } catch (err) { /* shown on the delivery card */ }
@@ -1111,7 +1161,7 @@
         requestId: pending.id,
         // The total the customer was shown: without a fee for collection, or for a request.
         expectedTotal: SJ.totalFor(data.qty, config.price,
-          freeDeliveryCode() && !data.collect ? 0 : courierOn() ? (shipFee() === null ? 0 : shipFee())
+          freeDelivery() && !data.collect ? 0 : courierOn() ? (shipFee() === null ? 0 : shipFee())
             : pudoOn() ? pudoFee()
             : data.ship === 'locker' && !data.collect && lockerRates() ? (lockerFee() === null ? 0 : lockerFee())
             : data.collect || config.quote ? 0 : config.fee,

@@ -83,7 +83,7 @@ test('public config shows the price but no bank details', () => {
   assert.deepEqual(flavours, [{ key: 'orange', name: 'Orange' }, { key: 'cranberry', name: 'Cranberry' }]);
   assert.deepEqual(rest, {
     brand: 'Supa Juice', product: 'Running gel sachet', price: 40, fee: 30, currency: 'R',
-    collectNote: 'Sea Point', collectAhead: 30, quote: false, minQty: 1, maxQty: 20, photo: null, lockerFees: [], ship: null, cardPay: false, courier: null, codesOn: false, ready: true
+    collectNote: 'Sea Point', collectAhead: 30, quote: false, minQty: 1, maxQty: 20, photo: null, lockerFees: [], freeDeliveryFrom: 20, ship: null, cardPay: false, courier: null, codesOn: false, ready: true
   });
   assert.ok(collectSlots.length > 0, 'collection times are always offered');
   assert.ok(!JSON.stringify(cfg).includes('0012345678'));
@@ -1784,7 +1784,7 @@ test('a Pudo locker order: Greg sets the fee, the invoice email has a card link,
 
 test('with card on, collection and locker customers pay on the page: no unpaid invoice, then a paid one', () => {
   const { gas, key } = readyQuote();
-  assert.equal(gas.call({ action: 'saveSettings', key, values: { locker_fees: '14 90, 29 120, 500 150', max_quantity: '100' } }).ok, true);
+  assert.equal(gas.call({ action: 'saveSettings', key, values: { locker_fees: '14 90, 29 120, 500 150', max_quantity: '100', free_delivery_from: '0' } }).ok, true);
   gas.store.set('PAYSTACK_SECRET_KEY', 'sk_test_abc123');
   // Under 15 gels R90, 15 to 29 R120, 30 or more R150.
   [[14, 90], [15, 120], [29, 120], [30, 150], [100, 150]].forEach(([qty, fee]) => {
@@ -2120,7 +2120,7 @@ test('setup adds the flavour columns to an older orders tab', () => {
 // Fixed Pudo locker prices: R90 up to 15 sachets, R120 up to 40, Greg's own price above that.
 function readyLockers() {
   const env = readyQuote();
-  const r = env.gas.call({ action: 'saveSettings', key: env.key, values: { locker_fees: '15 90, 40 R120', max_quantity: '50' } });
+  const r = env.gas.call({ action: 'saveSettings', key: env.key, values: { locker_fees: '15 90, 40 R120', max_quantity: '50', free_delivery_from: '0' } });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.values.locker_fees, '15 90, 40 120');
   return env;
@@ -2680,4 +2680,51 @@ test('without card payments, Greg is still told straight away', () => {
   const { gas } = ready();
   gas.call(order({ requestId: rid() }));
   assert.match(gas.mail.find((m) => m.to === 'greg@example.com').subject, /^New order SJ-0001/);
+});
+
+// Free delivery for big orders: to the door or a Pudo locker, from 20 gels by default.
+test('delivery is free from 20 gels, to a locker or the door, and works with a discount code', () => {
+  const { gas, key } = readyQuote();
+  assert.equal(gas.call({ action: 'saveSettings', key, values: { locker_fees: '14 90, 29 120, 500 150', max_quantity: '100', delivery_quote: 'no', discount_codes: 'SUPA15 15 on' } }).ok, true);
+  assert.equal(gas.call({ action: 'config' }).config.freeDeliveryFrom, 20);
+  // 19 to a locker still pays R120; 20 and more pay nothing.
+  assert.equal(gas.call(order({ ship: 'locker', address: '12 Main Rd', qty: 19, expectedTotal: 19 * 40 + 120, requestId: rid() })).order.fee, 120);
+  const locker = gas.call(order({ ship: 'locker', address: '12 Main Rd', qty: 20, expectedTotal: 800, requestId: rid() }));
+  assert.equal(locker.ok, true, JSON.stringify(locker));
+  assert.equal(locker.order.fee, 0);
+  assert.equal(locker.order.status, 'Awaiting payment', 'paid straight away, not a request');
+  // To the door too.
+  const door = gas.call(order({ qty: 25, expectedTotal: 1000, requestId: rid() }));
+  assert.equal(door.ok, true, JSON.stringify(door));
+  assert.equal(door.order.fee, 0);
+  assert.equal(door.order.status, 'Awaiting payment');
+  // Below 20 to the door the usual fee is charged.
+  assert.equal(gas.call(order({ qty: 19, expectedTotal: 19 * 40 + 30, requestId: rid() })).order.fee, 30);
+  // With 15% off the gels: 20 x 40 = 800, less 120, and no delivery.
+  const both = gas.call(order({ ship: 'locker', address: '12 Main Rd', qty: 20, code: 'SUPA15', expectedTotal: 680, requestId: rid() }));
+  assert.equal(both.ok, true, JSON.stringify(both));
+  assert.equal(both.order.total, 680);
+  assert.equal(both.order.freeDelivery, false, 'the code still shows as 15% off, not free delivery');
+});
+
+test('even with fees confirmed per order, a 20 gel delivery is not a request', () => {
+  const { gas } = readyQuote();
+  const r = gas.call(order({ qty: 20, expectedTotal: 800, requestId: rid() }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.order.status, 'Awaiting payment');
+  assert.equal(r.order.fee, 0);
+});
+
+test('free delivery can be changed or turned off on the admin page', () => {
+  const { gas, key } = readyQuote();
+  assert.equal(gas.call({ action: 'saveSettings', key, values: { free_delivery_from: '0' } }).ok, true);
+  assert.equal(gas.call({ action: 'config' }).config.freeDeliveryFrom, 0);
+  assert.equal(gas.call({ action: 'saveSettings', key, values: { free_delivery_from: '12' } }).ok, true);
+  assert.equal(gas.call({ action: 'config' }).config.freeDeliveryFrom, 12);
+  ['abc', '-1', '2.5', '500'].forEach((v) => {
+    assert.equal(gas.call({ action: 'saveSettings', key, values: { free_delivery_from: v } }).error, 'invalid', v);
+  });
+  // A number above the most per order means no order could reach it, so it is off.
+  assert.equal(gas.call({ action: 'saveSettings', key, values: { free_delivery_from: '150' } }).ok, true);
+  assert.equal(gas.call({ action: 'config' }).config.freeDeliveryFrom, 0);
 });
