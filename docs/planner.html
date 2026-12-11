@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fuel planner · Supa Juice</title>
+  <meta name="description" content="How many gels should you pack? Tell the Supa Juice fuel planner how long and how hard you are going, and it works out gels, water and electrolytes for you.">
+  <meta name="theme-color" content="#FFD21F">
+  <meta property="og:title" content="Supa Juice fuel planner">
+  <meta property="og:description" content="Three quick questions. Gels, water and salt for your session, worked out for you.">
+  <meta property="og:image" content="img/share.jpg">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="app.css?v=20261112a">
+  <link rel="stylesheet" href="shop.css?v=20261211idx">
+  <link rel="stylesheet" href="planner.css?v=20261211plan">
+  <script src="pixel.js?v=20261112p" async></script>
+</head>
+<body class="shop planner-page">
+  <a class="skip" href="#pl-form">Skip to the planner</a>
+
+  <header class="bar">
+    <a class="promo" href="index.html#order">Use <strong class="promo-code">SUPA15</strong> to get 15% off</a>
+    <div class="bar-inner">
+      <a class="bar-mark" href="index.html" aria-label="Supa Juice home"><span class="bar-name">Supa Juice</span></a>
+      <nav class="bar-nav" aria-label="Site">
+        <a class="bar-link bar-link--keep" href="planner.html" aria-current="page">Fuel planner</a>
+        <a class="bar-link" href="about.html">Our story</a>
+        <a class="bar-cta" href="index.html#order">Order gels</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="pl-hero" aria-labelledby="pl-title">
+      <div class="wrap pl-hero-inner">
+        <div class="pl-hero-copy">
+          <p class="eyebrow">Fuel planner</p>
+          <h1 class="pl-title" id="pl-title">How many gels do I pack?</h1>
+          <p class="pl-hero-text">Tell us how long and how hard. We do the maths on gels, water and salt, you go and enjoy yourself.</p>
+        </div>
+        <ul class="pl-promise" aria-label="What the planner is like">
+          <li><b>3</b><small>quick questions</small></li>
+          <li><b>0</b><small>maths for you</small></li>
+          <li><b>1</b><small>tap to order</small></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="pl-main" aria-label="Planner">
+      <div class="wrap pl-grid">
+
+        <!-- The questions. Every change updates the plan straight away. -->
+        <form class="pl-form" id="pl-form" novalidate>
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="kicker-num">1</span><span class="pl-q-title">How long are you out for?</span></legend>
+            <div class="pl-time">
+              <output class="pl-time-out" id="pl-time-out" for="pl-time" aria-live="polite">2 h</output>
+              <input class="pl-range" type="range" id="pl-time" min="15" max="720" step="15" value="120" aria-label="How long, in minutes" aria-valuetext="2 hours">
+              <div class="pl-range-ends" aria-hidden="true"><span>15 min</span><span>12 h</span></div>
+            </div>
+            <div class="pl-chips" role="group" aria-label="Quick picks">
+              <button type="button" class="pl-chip" data-mins="45">45 min</button>
+              <button type="button" class="pl-chip" data-mins="60">1 h</button>
+              <button type="button" class="pl-chip" data-mins="90">1&frac12; h</button>
+              <button type="button" class="pl-chip" data-mins="120">2 h</button>
+              <button type="button" class="pl-chip" data-mins="180">3 h</button>
+              <button type="button" class="pl-chip" data-mins="240">4 h</button>
+              <button type="button" class="pl-chip" data-mins="360">6 h</button>
+            </div>
+          </fieldset>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="kicker-num">2</span><span class="pl-q-title">How hard are you going?</span></legend>
+            <div class="pl-cards">
+              <label class="pl-card">
+                <input type="radio" name="effort" value="easy">
+                <span class="pl-card-name">Easy</span>
+                <span class="pl-card-sub">Chatty pace. A long day out.</span>
+                <span class="pl-meter" aria-hidden="true"><i></i><i class="off"></i><i class="off"></i></span>
+              </label>
+              <label class="pl-card">
+                <input type="radio" name="effort" value="steady" checked>
+                <span class="pl-card-name">Steady</span>
+                <span class="pl-card-sub">Working, but you could still talk.</span>
+                <span class="pl-meter" aria-hidden="true"><i></i><i></i><i class="off"></i></span>
+              </label>
+              <label class="pl-card">
+                <input type="radio" name="effort" value="hard">
+                <span class="pl-card-name">Hard</span>
+                <span class="pl-card-sub">Racing. Talking is not happening.</span>
+                <span class="pl-meter" aria-hidden="true"><i></i><i></i><i></i></span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="kicker-num">3</span><span class="pl-q-title">What&rsquo;s the weather doing?</span></legend>
+            <div class="pl-seg">
+              <label class="pl-seg-opt"><input type="radio" name="temp" value="cool"><span><b>Cool</b><small>under 15&deg;C</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="temp" value="mild" checked><span><b>Mild</b><small>15&ndash;22&deg;C</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="temp" value="warm"><span><b>Warm</b><small>22&ndash;28&deg;C</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="temp" value="hot"><span><b>Hot</b><small>over 28&deg;C</small></span></label>
+            </div>
+          </fieldset>
+
+          <details class="pl-q pl-extra">
+            <summary class="pl-q-head"><span class="kicker-num">+</span><span class="pl-q-title">Salty sweater? <small>(optional)</small></span></summary>
+            <fieldset class="pl-extra-body">
+              <legend class="pl-extra-legend">Do you finish long sessions with white salt marks on your clothes or skin?</legend>
+              <div class="pl-seg pl-seg--three">
+                <label class="pl-seg-opt"><input type="radio" name="sweat" value="light"><span><b>Rarely</b></span></label>
+                <label class="pl-seg-opt"><input type="radio" name="sweat" value="average" checked><span><b>Not sure</b></span></label>
+                <label class="pl-seg-opt"><input type="radio" name="sweat" value="salty"><span><b>Often</b></span></label>
+              </div>
+            </fieldset>
+          </details>
+        </form>
+
+        <!-- The plan. planner.js fills it in. -->
+        <section class="pl-plan" id="pl-plan" aria-labelledby="pl-plan-title" aria-live="polite">
+          <p class="kicker kicker--sun"><span class="kicker-num">&#10003;</span>Your plan</p>
+          <div class="pl-big">
+            <span class="pl-big-badge"><b id="pl-count">4</b><small id="pl-count-unit">gels</small></span>
+            <div class="pl-big-text">
+              <h2 class="pl-plan-title" id="pl-plan-title">Pack 4 gels</h2>
+              <p class="pl-plan-sub" id="pl-plan-sub"></p>
+            </div>
+          </div>
+
+          <ul class="pl-stats">
+            <li class="pl-stat"><span class="pl-stat-label">Carbs</span><b class="pl-stat-num" id="pl-carbs">40g</b><small class="pl-stat-unit" id="pl-carbs-unit">an hour</small></li>
+            <li class="pl-stat"><span class="pl-stat-label">Water</span><b class="pl-stat-num" id="pl-water">500ml</b><small class="pl-stat-unit" id="pl-water-unit">an hour</small></li>
+            <li class="pl-stat"><span class="pl-stat-label">Salt</span><b class="pl-stat-num" id="pl-salt">300mg</b><small class="pl-stat-unit" id="pl-salt-unit">sodium an hour</small></li>
+          </ul>
+
+          <div class="pl-line" id="pl-line">
+            <h3 class="pl-h3">When to have them</h3>
+            <div class="pl-track" id="pl-track" aria-hidden="true"></div>
+            <ol class="pl-times" id="pl-times"></ol>
+          </div>
+
+          <div class="pl-pack">
+            <h3 class="pl-h3">In your pocket</h3>
+            <ul class="pl-pack-list" id="pl-pack"></ul>
+          </div>
+
+          <ul class="pl-tips" id="pl-tips"></ul>
+
+          <div class="pl-cta">
+            <a class="btn-slant pl-order" id="pl-order" href="index.html?gels=5#order">Order 5 gels</a>
+            <button type="button" class="pl-share" id="pl-share">Share this plan</button>
+          </div>
+          <p class="pl-cta-note" id="pl-cta-note" hidden></p>
+
+          <details class="pl-why">
+            <summary>Why these numbers?</summary>
+            <div class="pl-why-body">
+              <p><b>Gels.</b> Under about 45 minutes your body has plenty of fuel stored. From around an hour and a quarter, sports-science guidelines suggest about 30&ndash;60g of carbs an hour, rising to 60&ndash;90g an hour once you are out for more than two and a half hours. Each Supa Juice pouch has 40g, so that works out at one to two an hour. Going easy burns less, so you need less.</p>
+              <p><b>Water.</b> Drink to thirst. Most people do well on roughly 400&ndash;800ml an hour, more in the heat and when going hard. Drinking far more than you sweat is risky on long days.</p>
+              <p><b>Salt.</b> On sessions over about two hours, or shorter ones in the heat, replacing some of the sodium you sweat helps. A common guide is roughly 300&ndash;600mg an hour, more if you are a salty sweater. Supa Juice has no salt in it (it is just juice, syrup and jam), so bring your own electrolytes: tabs or drink mix in your bottle, or a salty snack.</p>
+              <p class="pl-why-fine">A starting point, not medical advice. Everyone is different, so try your plan in training before a big day.</p>
+            </div>
+          </details>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <!-- On a phone, a summary that follows you down the questions. Tapping it shows the plan. -->
+  <a class="pl-dock" id="pl-dock" href="#pl-plan" hidden>
+    <span class="pl-dock-text" id="pl-dock-text">Pack 4 gels</span>
+    <span class="pl-dock-go">See plan &darr;</span>
+  </a>
+
+  <footer class="foot">
+    <div class="foot-inner">
+      <div class="foot-brand">
+        <p class="foot-mark">Supa<br>Juice</p>
+        <p class="foot-text">Small-batch energy gels from Cape Town.<br>Collect in Sea Point, or we send them to you.</p>
+        <p class="foot-links"><a href="index.html">Home</a><a href="about.html">Our story</a><a href="index.html#order">Order gels</a><a href="info.html#delivery">Delivery</a><a href="info.html#contact">Contact</a></p>
+        <p class="foot-text foot-contact">267 High Level Road, Sea Point, Cape Town<br><a href="mailto:supajuice02@gmail.com">supajuice02@gmail.com</a> &middot; <a href="tel:+27798511889">079 851 1889</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <a class="ig-float" id="ig-float" href="https://www.instagram.com/supajuice.co/" target="_blank" rel="noopener" aria-label="Supa Juice on Instagram">
+    <img src="img/instagram.png" alt="" width="54" height="54">
+  </a>
+
+  <script src="planner.js?v=20261211salt"></script>
+  <script src="ig-colour.js?v=20261112a"></script>
+</body>
+</html>
