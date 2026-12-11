@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="stylesheet" href="app.css?v=20261112a">
-  <link rel="stylesheet" href="shop.css?v=20261210free">
+  <link rel="stylesheet" href="shop.css?v=20261211idx">
   <script src="pixel.js?v=20261112p" async></script>
 </head>
 <body class="shop">
@@ -26,11 +26,22 @@
     <div class="bar-inner">
       <a class="bar-mark" href="#top" aria-label="Supa Juice, back to top"><span class="bar-name" id="brand">Supa Juice</span></a>
       <nav class="bar-nav" aria-label="Page">
-        <a class="bar-link" href="#how">How to use</a>
-        <a class="bar-link bar-link--keep" href="about.html">Our story</a>
+        <a class="bar-link bar-link--keep" href="planner.html">Fuel planner</a>
+        <a class="bar-link" href="about.html">Our story</a>
         <a class="bar-cta" href="#order">Order gels</a>
       </nav>
     </div>
+    <!-- The page index: one chip per part of this page. index.js underlines the part in view. -->
+    <nav class="sx" aria-label="On this page">
+      <ol class="sx-list" id="sx-list">
+        <li><a class="sx-link" href="#why">Why Supa</a></li>
+        <li><a class="sx-link" href="#sports">Any sport</a></li>
+        <li><a class="sx-link" href="#flavours">Flavours</a></li>
+        <li data-sx-reviews hidden><a class="sx-link" href="#reviews">Reviews</a></li>
+        <li><a class="sx-link" href="#how">How to use</a></li>
+        <li><a class="sx-link sx-link--order" href="#order">Order</a></li>
+      </ol>
+    </nav>
   </header>
 
   <main id="top">
@@ -83,8 +94,9 @@
       </div>
     </div>
 
-    <section class="why landing" aria-labelledby="why-title">
+    <section class="why landing" id="why" aria-labelledby="why-title">
       <div class="wrap">
+        <p class="kicker"><span class="kicker-num">01</span>Why Supa</p>
         <h2 class="h-display" id="why-title">Fuel without the fuss</h2>
         <ul class="why-list">
           <li>
@@ -111,6 +123,7 @@
          the motion when a card scrolls into view; without it the cards simply show, still. -->
     <section class="sports landing" id="sports" aria-labelledby="sports-title">
       <div class="wrap sports-head">
+        <p class="kicker"><span class="kicker-num">02</span>Any sport</p>
         <h2 class="h-display" id="sports-title">Whatever gets you out there</h2>
         <p class="sports-sub">One pouch, any adventure.</p>
       </div>
@@ -195,9 +208,10 @@
       </div>
     </section>
 
-    <section class="flav landing" aria-labelledby="flav-title">
+    <section class="flav landing" id="flavours" aria-labelledby="flav-title">
       <div class="wrap flav-inner">
         <div class="flav-copy">
+          <p class="kicker"><span class="kicker-num">03</span>Flavours</p>
           <h2 class="h-display" id="flav-title">Pick your flavours</h2>
           <p>Mix and match in one order.<br>Minimum 5 gels.</p>
         </div>
@@ -230,7 +244,10 @@
          (Show on site: yes in the Supa Juice Feedback Sheet). -->
     <section class="revs landing" id="reviews" aria-labelledby="revs-title" hidden>
       <div class="wrap revs-head">
-        <h2 class="h-display" id="revs-title">What people say</h2>
+        <div>
+          <p class="kicker"><span class="kicker-num">&#9733;</span>Reviews</p>
+          <h2 class="h-display" id="revs-title">What people say</h2>
+        </div>
         <a class="revs-cta" href="https://supajuice.co.za/feedback/">Leave a review</a>
       </div>
       <div class="wrap revs-stage">
@@ -247,7 +264,10 @@
 
     <section class="how landing" id="how" aria-labelledby="how-title">
       <div class="wrap how-inner">
-        <h2 class="h-display" id="how-title">How to use</h2>
+        <div class="how-head">
+          <p class="kicker"><span class="kicker-num">04</span>The basics</p>
+          <h2 class="h-display" id="how-title">How to use</h2>
+        </div>
         <div class="how-body">
           <dl class="how-list">
             <div class="how-row">
@@ -263,6 +283,10 @@
             <span class="pill pill--sun"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11"/></svg>Store in the freezer</span>
             <span class="pill">Twist &middot; Sip &middot; Reseal</span>
           </p>
+          <a class="how-plan" href="planner.html">
+            <span class="how-plan-text"><b>Not sure how many to pack?</b> Tell the fuel planner how long and how hard. It works out gels, water and salt for you.</span>
+            <span class="how-plan-go" aria-hidden="true">Plan it &rarr;</span>
+          </a>
         </div>
       </div>
     </section>
@@ -270,6 +294,7 @@
     <section class="order-panel" id="order" aria-labelledby="order-title">
       <div class="page stack-lg" id="app">
         <header class="order-intro">
+          <p class="kicker"><span class="kicker-num">05</span>Get some</p>
           <h2 class="h-display" id="order-title">Order gels</h2>
           <p class="lede" id="lede">Order below.<br>Pay by bank transfer.</p>
         </header>
@@ -562,7 +587,7 @@
       <div class="foot-brand">
         <p class="foot-mark">Supa<br>Juice</p>
         <p class="foot-text">Small-batch energy gels from Cape Town.<br>Collect in Sea Point, or we send them to you.</p>
-        <p class="foot-links"><a href="about.html">Our story</a><a href="info.html#delivery">Delivery</a><a href="info.html#refunds">Refunds</a><a href="info.html#contact">Contact</a></p>
+        <p class="foot-links"><a href="planner.html">Fuel planner</a><a href="about.html">Our story</a><a href="info.html#delivery">Delivery</a><a href="info.html#refunds">Refunds</a><a href="info.html#contact">Contact</a></p>
         <p class="foot-text foot-contact">267 High Level Road, Sea Point, Cape Town<br><a href="mailto:supajuice02@gmail.com">supajuice02@gmail.com</a> &middot; <a href="tel:+27798511889">079 851 1889</a></p>
       </div>
       <p class="foot-ig" id="foot-ig" hidden></p>
@@ -575,9 +600,10 @@
 
   <script src="config.js?v=20261112a"></script>
   <script src="shared.js?v=20261210free"></script>
-  <script src="order.js?v=20261210free"></script>
+  <script src="order.js?v=20261211plan"></script>
   <script src="reviews.js?v=20261113r"></script>
   <script src="sports.js?v=20261125sport"></script>
   <script src="ig-colour.js?v=20261112a"></script>
+  <script src="index.js?v=20261211idx"></script>
 </body>
 </html>

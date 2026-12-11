@@ -218,11 +218,33 @@
 
   // The landing shows the bag again (after Back or Edit). Checkout takes its gels from it, and sends
   // anyone without a bag back to choose some.
+  // The fuel planner (planner.html) links here with ?gels=N#order. The gels are shared out
+  // between the flavours (the first flavour takes any odd one), kept within the order's
+  // minimum and maximum, and the address bar is tidied so a refresh does not do it again.
+  function applyPlannerGels() {
+    var want = 0;
+    try { want = parseInt(new URLSearchParams(location.search).get('gels') || '', 10) || 0; } catch (err) { return; }
+    if (/[?&]gels=/.test(location.search)) {
+      var q = new URLSearchParams(location.search);
+      q.delete('gels');
+      var rest = q.toString();
+      try { history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash); } catch (err) { /* old browser */ }
+    }
+    if (want <= 0) return;
+    want = Math.min(Math.max(want, stepper.min()), stepper.max());
+    var list = stepper.list;
+    var each = Math.floor(want / list.length);
+    var counts = {};
+    list.forEach(function (f, i) { counts[f.key] = each + (i < want - each * list.length ? 1 : 0); });
+    stepper.set(counts);
+  }
+
   function applyBag() {
     if (bagApplied || !stepper) return;
     var bag = readBag();
     if (!ON_CHECKOUT) {
       if (bag && bag.flavours) stepper.set(bag.flavours);
+      applyPlannerGels();
       bagApplied = true;
       return;
     }
