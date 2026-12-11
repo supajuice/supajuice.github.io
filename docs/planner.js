@@ -271,8 +271,8 @@
       item('water', 'Water if you want it', '(a few sips will do)');
     }
     if (p.salty) {
-      item('salt', 'About ' + thousands(p.saltTotal) + 'mg sodium',
-        'in electrolyte tabs or drink mix (most tabs have 200–500mg, check yours), or a salty snack');
+      item('salt', 'Your own electrolytes: about ' + thousands(p.saltTotal) + 'mg sodium',
+        '(Supa Juice has no salt in it, so bring tabs or drink mix for your bottle, or a salty snack. Most tabs have 200–500mg, check yours)');
     }
   }
 
