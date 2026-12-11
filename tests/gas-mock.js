@@ -123,6 +123,7 @@ class MockSheet {
     return this.cells.get(k);
   }
   getMaxRows() { return this.maxRows; }
+  getMaxColumns() { return 26; }
   getLastRow() {
     let last = 0;
     for (const [k, cell] of this.cells) if (cell.v !== '') last = Math.max(last, Number(k.split(',')[0]));
@@ -137,6 +138,7 @@ class MockSheet {
   setFrozenRows(n) { throwPending(); this.frozen = n; }
   setColumnWidth() {}
   insertRowsAfter(after, n) { this.maxRows += n; }
+  insertColumnsAfter() {}
   hideSheet() { this.hidden = true; return this; }
   isSheetHidden() { return !!this.hidden; }
 }

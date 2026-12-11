@@ -518,7 +518,7 @@
   // Paid orders not yet sent or collected, for the delivery method's count.
   function toSend(id) {
     return state.orders.filter(function (o) {
-      return o.status === PAID && (id === 'all' || methodOf(o) === id);
+      return o.status === PAID && !o.courierOn && (id === 'all' || methodOf(o) === id);
     }).length;
   }
 
@@ -863,6 +863,7 @@
   function emailsFor(op, o) {
     if (!SJ.isEmail(o.email)) return false;
     if (op === 'paid') return o.status === AWAITING;
+    if (op === 'courier') return o.status === PAID && !o.collect && !o.courierOn;
     if (op === 'decline') return o.status === REQUESTED;
     if (op === 'cancel') return o.status === PAID && o.collect && !!o.collectAt;
     if (op === 'email') return o.status !== CANCELLED && o.status !== REQUESTED;
@@ -882,10 +883,12 @@
     if (f.id === 'requests') return [{ op: 'decline', label: 'Decline', cls: 'btn-danger' }, msg];
     if (f.id === 'awaiting') return [{ op: 'paid', label: 'Mark paid', cls: 'btn-primary' }, email, msg, cancel];
     if (f.id === 'paid') {
-      return [
-        { op: 'delivered', label: collect ? 'Mark collected' : deliver ? 'Mark delivered' : 'Mark delivered or collected', cls: 'btn-primary' },
+      var courier = deliver && chosen.some(function (o) { return !o.courierOn; })
+        ? [{ op: 'courier', label: 'Dropped at courier', cls: 'btn-primary' }] : [];
+      return courier.concat([
+        { op: 'delivered', label: collect ? 'Mark collected' : deliver ? 'Mark delivered' : 'Mark delivered or collected', cls: courier.length ? 'btn-quiet' : 'btn-primary' },
         { op: 'copy', label: 'Copy hand-over list', run: function () { copyHandOver(chosen); } },
-        email, msg, cancel];
+        email, msg, cancel]);
     }
     if (f.id === 'delivered') return [email, msg];
     return [{ op: 'reopen', label: 'Reopen', cls: 'btn-primary' }, msg];
@@ -950,6 +953,7 @@
     var collect = chosen.every(function (o) { return o.collect; });
     var texts = {
       paid: 'Mark ' + plural(n, 'order') + ' paid (' + total + ')?' + (needed ? ' ' + plural(needed, 'customer') + ' with an email ' + (needed === 1 ? 'gets' : 'get') + ' the paid invoice.' : ''),
+      courier: 'Dropped ' + plural(n, 'order') + ' at the courier?' + (needed ? ' ' + plural(needed, 'customer') + ' with an email ' + (needed === 1 ? 'gets' : 'get') + ' told it is on its way.' : ''),
       delivered: 'Mark ' + plural(n, 'order') + ' ' + (collect ? 'collected' : 'delivered') + '?',
       cancel: 'Cancel ' + plural(n, 'order') + ' (' + total + ')?' + (needed ? ' ' + plural(needed, 'customer') + ' with a collection booked ' + (needed === 1 ? 'gets' : 'get') + ' a cancellation for the calendar invite.' : ''),
       reopen: 'Reopen ' + plural(n, 'order') + '? They go back to Awaiting payment.',
@@ -989,7 +993,7 @@
     }
     if (b.error) box.appendChild(el('div', { class: 'alert alert-bad', role: 'alert' }, b.error));
 
-    var labels = { paid: 'Yes, mark paid', delivered: collect ? 'Yes, mark collected' : 'Yes, mark delivered', cancel: 'Yes, cancel', reopen: 'Yes, reopen', decline: 'Yes, decline', email: 'Yes, email', message: 'Send' };
+    var labels = { paid: 'Yes, mark paid', courier: 'Yes, dropped off', delivered: collect ? 'Yes, mark collected' : 'Yes, mark delivered', cancel: 'Yes, cancel', reopen: 'Yes, reopen', decline: 'Yes, decline', email: 'Yes, email', message: 'Send' };
     var working = state.working === 'bulk';
     box.appendChild(el('div', { class: 'order-actions' },
       actionButton(working ? 'Working\u2026' : labels[b.op], b.op === 'cancel' || b.op === 'decline' ? 'btn-danger' : 'btn-primary', 'bulk-confirm',
@@ -1035,12 +1039,13 @@
       failed.forEach(function (r) { state.selected[r.invoice] = true; });
       state.bulkFailures = failed;
       var done1 = {
-        paid: ' marked paid.', delivered: ' marked ' + (chosen.every(function (o) { return o.collect; }) ? 'collected.' : 'delivered.'),
+        paid: ' marked paid.', courier: ' dropped at the courier.', delivered: ' marked ' + (chosen.every(function (o) { return o.collect; }) ? 'collected.' : 'delivered.'),
         cancel: ' cancelled.', reopen: ' reopened.', decline: ' declined.', email: ' emailed the invoice.', message: ' sent your message.'
       }[b.op];
       var who = b.op === 'email' || b.op === 'message' ? plural(done, 'customer') : plural(done, b.op === 'decline' ? 'request' : 'order');
       var text = who + done1;
       if (b.op === 'paid' && emailed) text += ' ' + plural(emailed, 'paid invoice') + ' emailed.';
+      if (b.op === 'courier' && emailed) text += ' ' + plural(emailed, 'customer') + ' emailed that it is on its way.';
       if (unsent) text += ' ' + plural(unsent, 'email') + ' did not send.';
       if (failed.length) text += ' ' + plural(failed.length, 'order') + ' could not be changed.';
       state.focus = { role: failed.length ? 'select-all' : 'search' };
@@ -1139,6 +1144,7 @@
     var row = el('div', { class: 'order-meta' });
     row.appendChild(el('span', null, 'Ordered ' + SJ.formatWhen(o.created)));
     if (o.paidOn) row.appendChild(el('span', null, 'Paid ' + SJ.formatWhen(o.paidOn)));
+    if (o.courierOn) row.appendChild(el('span', null, 'Dropped at courier ' + SJ.formatWhen(o.courierOn)));
     if (o.deliveredOn) row.appendChild(el('span', null, (o.collect ? 'Collected ' : 'Delivered ') + SJ.formatWhen(o.deliveredOn)));
     if (o.emailedOn) row.appendChild(el('span', null, 'Invoice emailed ' + SJ.formatWhen(o.emailedOn)));
     if (o.editedOn) row.appendChild(el('span', null, 'Edited ' + SJ.formatWhen(o.editedOn)));
@@ -1180,7 +1186,7 @@
       el('span', { class: 'order-name' }, o.name),
       el('span', { class: 'order-tags' },
         el('span', { class: 'method-tag method-tag--' + methodOf(o), 'data-role': 'method-tag' }, methodLabel(methodOf(o))),
-        el('span', { class: 'status status-' + (STATUS_CLASS[o.status] || 'cancelled') }, o.status))));
+        el('span', { class: 'status status-' + (STATUS_CLASS[o.status] || 'cancelled') }, atCourier(o) ? 'At courier' : o.status))));
 
     if (state.editing === o.invoice && (awaiting || request)) {
       card.appendChild(editForm(o));
@@ -1222,8 +1228,14 @@
     return b;
   }
 
+  // A paid delivery order Greg has already dropped at the courier (or a Pudo locker).
+  function atCourier(o) {
+    return o.status === PAID && !o.collect && !!o.courierOn;
+  }
+
   function primaryRole(o) {
     if (o.status === REQUESTED) return 'accept';
+    if (o.status === PAID && !o.collect && !o.courierOn) return 'mark-courier';
     return o.status === AWAITING ? 'mark-paid' : (o.status === PAID ? 'mark-delivered' : 'copy');
   }
 
@@ -1310,6 +1322,15 @@
           actionButton('Yes, decline', 'btn-danger', 'confirm', function () { declineOrder(o); }),
           actionButton('Keep request', 'btn-quiet', 'back', function () { dropConfirm(o); })));
     }
+    if (asking === 'courier') {
+      return el('div', { class: 'confirm-row' },
+        el('p', null, o.email
+          ? ['Dropped ', el('span', { class: 'nowrap' }, o.invoice), ' at the courier? ' + o.name + ' gets an email at ' + o.email + ' that it is on its way.']
+          : ['Dropped ', el('span', { class: 'nowrap' }, o.invoice), ' at the courier? ' + o.name + ' has no email address, so let them know by DM.']),
+        el('div', { class: 'order-actions' },
+          actionButton(o.email ? 'Yes, email them' : 'Yes, dropped off', 'btn-primary', 'confirm', function () { courierDrop(o, false); }),
+          actionButton('Not yet', 'btn-quiet', 'back', function () { dropConfirm(o); })));
+    }
     if (asking === 'move') return moveForm(o, working);
     if (asking === 'cancel') {
       return el('div', { class: 'confirm-row' },
@@ -1333,10 +1354,16 @@
         { label: 'Cancel order', role: 'cancel', danger: true, run: function () { askConfirm(o, 'cancel'); } }
       ]), working));
     } else if (o.status === PAID) {
-      row.appendChild(actionButton(working ? saving : (o.collect ? 'Mark collected' : 'Mark delivered'), 'btn-primary', 'mark-delivered', function () { setStatus(o, DELIVERED); }, working));
+      var toCourier = !o.collect && !o.courierOn;
+      if (toCourier) {
+        // Next step for a delivery: drop it at the courier, which emails the customer.
+        row.appendChild(actionButton(working ? saving : 'Dropped at courier', 'btn-primary', 'mark-courier', function () { askConfirm(o, 'courier'); }, working));
+      }
+      row.appendChild(actionButton(working && !toCourier ? saving : (o.collect ? 'Mark collected' : 'Mark delivered'), toCourier ? 'btn-quiet' : 'btn-primary', 'mark-delivered', function () { setStatus(o, DELIVERED); }, working));
       row.appendChild(invoiceButton(o, working));
       var move = o.collect ? [{ label: 'Change collection time', role: 'move-time', run: function () { askMove(o); } }] : [];
-      row.appendChild(moreMenu(o, resend.concat(move, [
+      var undoCourier = atCourier(o) ? [{ label: 'Undo dropped at courier', role: 'undo-courier', run: function () { courierDrop(o, true); } }] : [];
+      row.appendChild(moreMenu(o, resend.concat(move, undoCourier, [
         { label: 'Undo paid', role: 'undo-paid', run: function () { setStatus(o, AWAITING); } },
         { label: 'Cancel order', role: 'cancel', danger: true, run: function () { askConfirm(o, 'cancel'); } }
       ]), working));
@@ -1398,6 +1425,37 @@
         else if (target === CANCELLED) SJ.toast(inv + ' cancelled.');
         else SJ.toast(inv + ' is waiting for payment again.');
       }
+    } catch (err) {
+      state.working = null;
+      if (err.code === 'unauthorized') {
+        lock(err.message);
+        return;
+      }
+      SJ.toast(err.message, 'bad');
+      if (err.code === 'invalid' || err.code === 'not_found') refresh({ quiet: true });
+      else renderOrders();
+    }
+  }
+
+  // Dropped at the courier (emails the customer), or undo: true to take it back off (no email).
+  async function courierDrop(o, undo) {
+    if (state.working) return;
+    state.working = o.invoice;
+    state.confirm = null;
+    state.preview = null;
+    renderOrders();
+    try {
+      var res = await SJ.api('courier', { key: state.key, invoice: o.invoice, undo: !!undo });
+      state.version++;
+      replaceOrder(res.order);
+      state.working = null;
+      state.focus = { invoice: res.order.invoice, role: primaryRole(res.order) };
+      renderOrders();
+      var inv = res.order.invoice;
+      if (undo) SJ.toast(inv + ' is no longer marked as dropped at the courier.');
+      else if (res.emailed === true) SJ.toast(inv + ' dropped at the courier. ' + res.order.name + ' was emailed that it is on its way.');
+      else if (res.emailed === false) SJ.toast(inv + ' dropped at the courier, but the email did not send. Let them know by DM, or tick the order and use Send a message.', 'bad');
+      else SJ.toast(inv + ' dropped at the courier.' + (res.order.email ? '' : ' No email address, so let them know by DM.'));
     } catch (err) {
       state.working = null;
       if (err.code === 'unauthorized') {

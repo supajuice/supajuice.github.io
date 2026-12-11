@@ -119,6 +119,8 @@ If step 2 shows "We could not load the order form", see the troubleshooting tabl
 
 **Several orders at once.** Tick the box next to each order, or **Select all**, and a bar appears at the bottom with what suits that list: **Mark paid**, **Mark delivered** or **collected**, **Email invoices**, **Send a message**, **Cancel**, **Decline** or **Reopen**. It always asks first and shows how many orders and the total. Orders that could not be changed (for example, paid on another phone) stay ticked with the reason. Up to 50 at a time.
 
+**Parcel dropped at the courier.** Under **Paid**, a delivery order (to the door or a Pudo locker) has a **Dropped at courier** button. Tap it once the parcel is with The Courier Guy or in the Pudo locker, then **Yes, email them**. The customer gets an email that their order is on its way, and the order shows **At courier** until you tap **Mark delivered**. It is only emailed once, even if you tap it again. Tapped by mistake? **More > Undo dropped at courier** (no email). Dropping off several at once: tick them and use **Dropped at courier** in the bar. The date is kept in the Orders tab under **At courier on**.
+
 **Hand-over list.** Under **Paid**, tick the orders and tap **Copy hand-over list**: names, quantities, addresses or collection times, contacts and notes, ready to paste into WhatsApp for a driver.
 
 **Send a message.** Tick orders and tap **Send a message** to email your own note, for example "Collections move to 18:00 today". Each email starts with "Hi" and the customer's name, and replies come to you. Orders without an email address are left out.

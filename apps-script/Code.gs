@@ -12,7 +12,7 @@
  *
  * Public actions   config, order, photo, startPayment, confirmPayment
  * Admin actions    list, create, editOrder, acceptOrder, declineOrder, setStatus, sendInvoice,
- *                  setCollectTime, bulk, getSettings, saveSettings,
+ *                  courier, setCollectTime, bulk, getSettings, saveSettings,
  *                  setPhoto, removePhoto
  *                  (all need the admin key kept in Script properties)
  *
@@ -26,6 +26,9 @@
  * Customers who collect pick a time slot from the collection hours in Settings. When
  * the order is marked paid, the paid invoice email carries a calendar invite (.ics).
  * Moving the time or cancelling a paid order emails an update to that invite.
+ *
+ * When Greg drops a paid delivery order at the courier (or a Pudo locker) and taps
+ * "Dropped at courier", the customer is emailed that their parcel is on its way.
  * At about 17:00 the day before, each customer collecting tomorrow is emailed a reminder
  * (sendCollectionReminders, a daily trigger made by setup). Replies go to Greg.
  *
@@ -62,23 +65,41 @@ const FLAVOURS = [
   { key: 'cranberry', name: 'Cranberry' }
 ];
 
-const HEADERS = [
-  'Invoice', 'Created', 'Source', 'Name', 'Contact', 'Address', 'Notes',
-  'Qty', 'Unit price', 'Delivery fee', 'Total', 'Status', 'Paid on', 'Delivered on', 'Request ID',
-  'Email', 'Invoice emailed', 'Collect', 'Edited on', 'Collect at',
-  'Discount code', 'Discount %', 'Free delivery'
-].concat(FLAVOURS.map(function (f) { return f.name; }));
 // New columns go at the end, so rows written by an older version still line up.
 const COL = {
   INVOICE: 0, CREATED: 1, SOURCE: 2, NAME: 3, CONTACT: 4, ADDRESS: 5, NOTES: 6,
   QTY: 7, PRICE: 8, FEE: 9, TOTAL: 10, STATUS: 11, PAID: 12, DELIVERED: 13, REQUEST: 14,
   EMAIL: 15, EMAILED: 16, COLLECT: 17, EDITED: 18, COLLECT_AT: 19,
   CODE: 20, DISCOUNT: 21, FREE_DELIVERY: 22,
-  FLAVOUR: 23 // the first flavour column; the others follow in the order of FLAVOURS
+  FLAVOUR: 23, // the first flavour column (Orange, then Cranberry)
+  COURIER: 25 // when the parcel was dropped at the courier. Flavours added later go after this.
 };
+
+// Where flavour number i (in the order of FLAVOURS) is kept. The first two came before the
+// courier column, so any later flavour skips over it.
+function flavourCol_(i) {
+  const c = COL.FLAVOUR + i;
+  return c >= COL.COURIER ? c + 1 : c;
+}
+
+// A full row: the fixed columns, the flavour counts, and the courier date in their places.
+function layout_(fixed, flavours, courier) {
+  const row = fixed.slice();
+  FLAVOURS.forEach(function (f, i) { row[flavourCol_(i)] = flavours[i]; });
+  row[COL.COURIER] = courier;
+  for (let i = 0; i < row.length; i++) if (row[i] === undefined) row[i] = '';
+  return row;
+}
+
+const HEADERS = layout_([
+  'Invoice', 'Created', 'Source', 'Name', 'Contact', 'Address', 'Notes',
+  'Qty', 'Unit price', 'Delivery fee', 'Total', 'Status', 'Paid on', 'Delivered on', 'Request ID',
+  'Email', 'Invoice emailed', 'Collect', 'Edited on', 'Collect at',
+  'Discount code', 'Discount %', 'Free delivery'
+], FLAVOURS.map(function (f) { return f.name; }), 'At courier on');
 // Text columns are stored as plain text so Sheets never turns input into a formula or a date.
-const FORMATS = ['@', '@', '@', '@', '@', '@', '@', '0', '0.00', '0.00', '0.00', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '0', '@']
-  .concat(FLAVOURS.map(function () { return '0'; }));
+const FORMATS = layout_(['@', '@', '@', '@', '@', '@', '@', '0', '0.00', '0.00', '0.00', '@', '@', '@', '@', '@', '@', '@', '@', '@', '@', '0', '@'],
+  FLAVOURS.map(function () { return '0'; }), '@');
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -213,6 +234,7 @@ function handle_(body) {
       case 'declineOrder': return declineOrder_(body);
       case 'setStatus': return setStatus_(body);
       case 'sendInvoice': return sendInvoice_(body);
+      case 'courier': return courierDrop_(body);
       case 'setCollectTime': return setCollectTime_(body);
       case 'bulk': return bulk_(body);
       case 'getSettings': return { ok: true, values: readSettings_() };
@@ -388,14 +410,15 @@ function createOrder_(body, source) {
 
     const number = nextNumber_(sheet);
     const invoice = settings.prefix + '-' + String(number).padStart(4, '0');
-    const row = [
+    const fixed = [
       invoice, nowString_(), source,
       safe_(name), safe_(contact), safe_(toLocker ? 'Pudo locker near: ' + locker : address), safe_(notes),
       qty, settings.price, request ? '' : fee, total,
       request ? STATUS.REQUESTED : STATUS.AWAITING, '', '', requestId,
       safe_(email), '', collect ? 'yes' : '', '', collectAt,
       code ? code.code : '', percent, freeDelivery ? 'yes' : ''
-    ].concat(flavourCells_(flavours));
+    ];
+    const row = layout_(fixed, flavourCells_(flavours), '');
     writeRow_(sheet, sheet.getLastRow() + 1, row);
     SpreadsheetApp.flush();
     order = rowToOrder_(row);
@@ -871,6 +894,11 @@ function setStatus_(body) {
       row[COL.DELIVERED] = now;
     }
     sheet.getRange(rowNum, COL.STATUS + 1, 1, 3).setValues([[row[COL.STATUS], row[COL.PAID], row[COL.DELIVERED]]]);
+    // Back to waiting for payment: the parcel cannot be at the courier any more.
+    if (target === STATUS.AWAITING && str_(row[COL.COURIER])) {
+      row[COL.COURIER] = '';
+      sheet.getRange(rowNum, COL.COURIER + 1).setValue('');
+    }
     SpreadsheetApp.flush();
     order = rowToOrder_(row);
     // Only a fresh payment sends the paid invoice. Undoing "delivered" does not send it again.
@@ -887,6 +915,96 @@ function setStatus_(body) {
   }
   if (sendCancel) out.emailed = emailInvite_(order, readTypedSettings_(), 'cancel');
   return out;
+}
+
+// Greg has dropped a paid delivery order at the courier (or a Pudo locker). The order stays
+// Paid until it is marked delivered; the customer is emailed that it is on its way. Doing it
+// again for the same order changes nothing and sends nothing. undo: true takes it back off,
+// without an email, for a tap by mistake.
+function courierDrop_(body) {
+  const invoice = clean_(body.invoice, 32);
+  const undo = body.undo === true;
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+  } catch (err) {
+    throw fail_('busy', 'Busy right now. Please try again.');
+  }
+  let order;
+  let send = false;
+  try {
+    const sheet = ordersSheet_();
+    const rowNum = findRow_(sheet, invoice);
+    if (!rowNum) throw fail_('not_found', 'Order ' + invoice + ' was not found.');
+    const row = sheet.getRange(rowNum, 1, 1, HEADERS.length).getValues()[0];
+    order = rowToOrder_(row);
+    if (order.collect) throw fail_('invalid', 'Order ' + order.invoice + ' is collected, not sent with a courier.');
+    if (undo) {
+      if (order.status !== STATUS.PAID) throw fail_('invalid', 'Order ' + order.invoice + ' is ' + order.status + '. Only paid orders can be changed.');
+      if (!order.courierOn) return { ok: true, order: order };
+      row[COL.COURIER] = '';
+    } else {
+      if (order.status !== STATUS.PAID) {
+        throw fail_('invalid', 'Order ' + order.invoice + ' is ' + order.status + '. Only paid orders can be dropped at the courier.');
+      }
+      if (order.courierOn) return { ok: true, order: order };
+      row[COL.COURIER] = nowString_();
+      send = EMAIL_PATTERN.test(order.email);
+    }
+    setFormats_(sheet.getRange(rowNum, COL.COURIER + 1), [['@']]).setValue(row[COL.COURIER]);
+    SpreadsheetApp.flush();
+    order = rowToOrder_(row);
+  } finally {
+    lock.releaseLock();
+  }
+  const out = { ok: true, order: order };
+  if (send) out.emailed = emailCourier_(order, readTypedSettings_());
+  return out;
+}
+
+function courierText_(o, s) {
+  const locker = /^Pudo locker near:/i.test(o.address);
+  const what = o.qty + ' x ' + s.product + (flavourText_(o) ? ' (' + flavourText_(o) + ')' : '');
+  const lines = [
+    'Hi ' + o.name + ',',
+    '',
+    'Good news: your ' + s.brand + ' order has been dropped at the courier and is on its way to you.',
+    '',
+    'What:   ' + what,
+    (locker ? 'To:     the Pudo locker nearest ' + o.address.replace(/^Pudo locker near:\s*/i, '') : 'To:     ' + o.address),
+    'Order:  ' + o.invoice,
+    '',
+    locker
+      ? 'Pudo will send you a message with your collection code once it is in the locker.'
+      : 'The courier will be in touch if they need anything for the delivery.',
+    'When it arrives, pop the gels in the freezer.',
+    '',
+    'Any questions? Just reply to this email.',
+    '',
+    'Thanks for your order!',
+    s.brand
+  ];
+  return lines.join('\n');
+}
+
+// Returns true when sent. Never throws.
+function emailCourier_(o, s) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) throw new Error('the daily email quota is used up');
+    const message = {
+      to: o.email,
+      subject: 'Your ' + s.brand + ' order is on its way (' + o.invoice + ')',
+      body: courierText_(o, s),
+      name: s.brand
+    };
+    // Mail comes from the account that deployed the script. Replies go to Greg.
+    if (EMAIL_PATTERN.test(s.alertEmail)) message.replyTo = s.alertEmail;
+    MailApp.sendEmail(message);
+    return true;
+  } catch (err) {
+    console.error('Courier email failed for ' + o.invoice + ': ' + err);
+    return false;
+  }
 }
 
 // Greg sends the invoice again, for example when the customer cannot find it.
@@ -974,7 +1092,7 @@ function editOrder_(body) {
     row[COL.COLLECT_AT] = collect ? (keepTime ? str_(row[COL.COLLECT_AT]) : collectAt) : '';
     const kept = keepFlavours ? flavoursOf_(row) : null;
     flavourCells_(keepFlavours ? (kept && flavourSum_(kept) === qty ? kept : null) : flavours)
-      .forEach(function (v, i) { row[COL.FLAVOUR + i] = v; });
+      .forEach(function (v, i) { row[flavourCol_(i)] = v; });
     row[COL.EDITED] = nowString_();
     // The whole row is written back with its formats, which also fills in columns older rows lack.
     setFormats_(sheet.getRange(rowNum, 1, 1, HEADERS.length), [FORMATS]).setValues([row]);
@@ -993,7 +1111,7 @@ function editOrder_(body) {
 // ---------------------------------------------------------------------------
 
 const BULK_MAX = 50;
-const BULK_OPS = ['paid', 'delivered', 'cancel', 'reopen', 'decline', 'email', 'message'];
+const BULK_OPS = ['paid', 'courier', 'delivered', 'cancel', 'reopen', 'decline', 'email', 'message'];
 
 // Greg ticks orders and picks one action for all of them. Each order is done on its own, like
 // the single actions, so one that cannot be changed does not stop the rest. Before anything
@@ -1025,6 +1143,7 @@ function bulk_(body) {
     try {
       let out;
       if (op === 'paid') out = setStatus_({ invoice: invoice, status: STATUS.PAID });
+      else if (op === 'courier') out = courierDrop_({ invoice: invoice });
       else if (op === 'delivered') out = setStatus_({ invoice: invoice, status: STATUS.DELIVERED });
       else if (op === 'cancel') out = setStatus_({ invoice: invoice, status: STATUS.CANCELLED });
       else if (op === 'reopen') out = setStatus_({ invoice: invoice, status: STATUS.AWAITING });
@@ -1044,6 +1163,7 @@ function bulk_(body) {
 function emailsFor_(op, o) {
   if (!EMAIL_PATTERN.test(o.email)) return false;
   if (op === 'paid') return o.status === STATUS.AWAITING;
+  if (op === 'courier') return o.status === STATUS.PAID && !o.collect && !o.courierOn;
   if (op === 'decline') return o.status === STATUS.REQUESTED;
   if (op === 'cancel') return o.status === STATUS.PAID && hasInvite_(o);
   if (op === 'email') return o.status !== STATUS.CANCELLED && o.status !== STATUS.REQUESTED;
@@ -1234,6 +1354,7 @@ function rowToOrder_(r) {
     code: str_(r[COL.CODE]),
     discountPct: Number(r[COL.DISCOUNT]) || 0,
     freeDelivery: str_(r[COL.FREE_DELIVERY]).toLowerCase() === 'yes',
+    courierOn: str_(r[COL.COURIER]), // when the parcel went to the courier, or ''
     flavours: flavoursOf_(r) // { orange: 3, cranberry: 2 }, or null when none were chosen
   };
 }
@@ -1275,7 +1396,7 @@ function flavoursOf_(r) {
   let any = false;
   const out = {};
   FLAVOURS.forEach(function (f, i) {
-    const v = r[COL.FLAVOUR + i];
+    const v = r[flavourCol_(i)];
     if (v !== '' && v !== null && v !== undefined) any = true;
     out[f.key] = Number(v) || 0;
   });
@@ -3284,6 +3405,7 @@ function setup() {
 
   // Orders tab
   const orders = ss.getSheetByName(ORDERS_TAB) || ss.insertSheet(ORDERS_TAB);
+  if (orders.getMaxColumns() < HEADERS.length) orders.insertColumnsAfter(orders.getMaxColumns(), HEADERS.length - orders.getMaxColumns());
   orders.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
   orders.setFrozenRows(1);
   if (orders.getMaxRows() < 2) orders.insertRowsAfter(1, 998);
@@ -3295,7 +3417,7 @@ function setup() {
       // A typed column in a table keeps the table's format.
     }
   });
-  [110, 130, 70, 160, 160, 260, 200, 50, 80, 90, 80, 120, 130, 130, 120, 200, 130, 70, 130, 130, 110, 80, 90].concat(FLAVOURS.map(function () { return 80; })).forEach(function (w, i) {
+  layout_([110, 130, 70, 160, 160, 260, 200, 50, 80, 90, 80, 120, 130, 130, 120, 200, 130, 70, 130, 130, 110, 80, 90], FLAVOURS.map(function () { return 80; }), 130).forEach(function (w, i) {
     orders.setColumnWidth(i + 1, w);
   });
 

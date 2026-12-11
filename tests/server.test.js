@@ -2728,3 +2728,97 @@ test('free delivery can be changed or turned off on the admin page', () => {
   assert.equal(gas.call({ action: 'saveSettings', key, values: { free_delivery_from: '150' } }).ok, true);
   assert.equal(gas.call({ action: 'config' }).config.freeDeliveryFrom, 0);
 });
+
+test('dropping a paid delivery order at the courier emails the customer once, and can be undone', () => {
+  const { gas, key } = ready();
+  gas.call(order({ flavours: { orange: 2, cranberry: 1 } }));
+  const drop = (over) => gas.call(Object.assign({ action: 'courier', key, invoice: 'SJ-0001' }, over));
+
+  // Not before it is paid.
+  assert.equal(drop().error, 'invalid');
+
+  gas.call({ action: 'setStatus', key, invoice: 'SJ-0001', status: 'Paid' });
+  gas.mail.length = 0;
+  gas.clock.now += 3600 * 1000;
+  let r = drop();
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.emailed, true);
+  assert.equal(r.order.status, 'Paid', 'it stays Paid until it is delivered');
+  assert.equal(r.order.courierOn, '2026-10-28 16:41');
+  assert.deepEqual(r.order.flavours, { orange: 2, cranberry: 1 }, 'flavours still read from their own columns');
+  assert.equal(gas.mail.length, 1);
+  const m = gas.mail[0];
+  assert.equal(m.to, 'jane@example.com');
+  assert.equal(m.replyTo, 'greg@example.com');
+  assert.equal(m.subject, 'Your Supa Juice order is on its way (SJ-0001)');
+  assert.match(m.body, /Hi Jane Doe,/);
+  assert.match(m.body, /dropped at the courier and is on its way to you/);
+  assert.match(m.body, /3 x Running gel sachet \(2 Orange, 1 Cranberry\)/);
+  assert.match(m.body, /To: +12 Beach Rd, Sea Point/);
+
+  // The sheet keeps the date in its own column.
+  const sheet = gas.sheet('Orders');
+  assert.equal(sheet.getRange(1, 26).getValue(), 'At courier on');
+  assert.equal(sheet.getRange(2, 26).getValue(), '2026-10-28 16:41');
+  assert.equal(gas.call({ action: 'list', key }).orders[0].courierOn, '2026-10-28 16:41');
+
+  // A second tap sends nothing more.
+  assert.equal(drop().emailed, undefined);
+  assert.equal(gas.mail.length, 1);
+
+  // Then delivered as before, keeping the courier date.
+  r = gas.call({ action: 'setStatus', key, invoice: 'SJ-0001', status: 'Delivered' });
+  assert.equal(r.order.courierOn, '2026-10-28 16:41');
+  r = gas.call({ action: 'setStatus', key, invoice: 'SJ-0001', status: 'Paid' });
+
+  // Undo takes it back off without an email.
+  r = drop({ undo: true });
+  assert.equal(r.order.courierOn, '');
+  assert.equal(gas.mail.length, 1);
+
+  // Undoing paid clears it too.
+  drop();
+  r = gas.call({ action: 'setStatus', key, invoice: 'SJ-0001', status: 'Awaiting payment' });
+  assert.equal(r.order.courierOn, '');
+});
+
+test('a Pudo locker order gets the locker wording; collections and orders with no email are handled', () => {
+  const { gas, key } = readyWithCollection();
+  const made = gas.call(dm(key, { name: 'Lee', email: 'lee@example.com', address: 'Pudo locker near: 5 Main Rd, Claremont', collect: false, price: '40', fee: '90' }));
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const inv = made.order.invoice;
+  gas.call({ action: 'setStatus', key, invoice: inv, status: 'Paid' });
+  gas.mail.length = 0;
+  const r = gas.call({ action: 'courier', key, invoice: inv });
+  assert.equal(r.emailed, true);
+  assert.match(gas.mail[0].body, /the Pudo locker nearest 5 Main Rd, Claremont/);
+  assert.match(gas.mail[0].body, /Pudo will send you a message/);
+
+  // No email address: marked, nothing sent.
+  const quiet = gas.call(dm(key, { name: 'Max', address: '1 Long St', collect: false, price: '40', fee: '90' }));
+  gas.call({ action: 'setStatus', key, invoice: quiet.order.invoice, status: 'Paid' });
+  const q = gas.call({ action: 'courier', key, invoice: quiet.order.invoice });
+  assert.equal(q.ok, true);
+  assert.ok(q.order.courierOn);
+  assert.equal(q.emailed, undefined);
+
+  // Collections never go to a courier.
+  const c = gas.call(dm(key, { name: 'Col', email: 'col@example.com', collect: true, price: '40', collectAt: '2026-10-29 17:00' }));
+  gas.call({ action: 'setStatus', key, invoice: c.order.invoice, status: 'Paid' });
+  assert.equal(gas.call({ action: 'courier', key, invoice: c.order.invoice }).error, 'invalid');
+
+  // Needs the admin key.
+  assert.equal(gas.call({ action: 'courier', invoice: inv }).error, 'unauthorized');
+});
+
+test('bulk "dropped at courier" emails each paid delivery order', () => {
+  const { gas, key } = ready();
+  gas.call(order());
+  gas.call(order({ email: 'kim@example.com', name: 'Kim' }));
+  gas.call({ action: 'bulk', key, op: 'paid', invoices: ['SJ-0001', 'SJ-0002'] });
+  gas.mail.length = 0;
+  const r = gas.call({ action: 'bulk', key, op: 'courier', invoices: ['SJ-0001', 'SJ-0002'] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.results.filter((x) => x.emailed === true).length, 2);
+  assert.deepEqual(gas.mail.map((m) => m.to).sort(), ['jane@example.com', 'kim@example.com']);
+});
