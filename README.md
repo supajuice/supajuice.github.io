@@ -21,7 +21,8 @@ Instagram bio  ->  Order page (GitHub Pages)  ->  Apps Script web app  ->  Googl
 | `docs/img/` | The shop page photo (`gels.jpg`) and the link preview picture (`share.jpg`) |
 | `docs/img/gels/` | Cut-out photos of the real pouches, one per flavour (360 and 720 pixels wide), shown on the flavour cards and beside each flavour when ordering. A new flavour needs a `gel-<flavour>-360.webp` and `-720.webp` here, and its name added to `pouchPhotos()` in `order.js` |
 | `docs/orderstrialpage/` | A trial copy of the shop page, at `/orderstrialpage/`, for trying out changes. Its page, styles and scripts are its own copies, so changing them never touches the real page. It shares `docs/img/`, `docs/fonts/` and `config.js`. It is a **demo** (`demo.js`): it shows the live prices and collection times, but placing an order creates nothing, sends no email and saves nothing. Hidden from search engines and not linked from anywhere |
-| `docs/admin.html` | Greg's page: orders, new DM order, settings |
+| `docs/subscribe.html` | Monthly subscriptions: the questions, the boxes, signing up, and each subscriber's manage page (`subscribe.js`, `subscribe.css`) |
+| `docs/admin.html` | Greg's page: orders, new DM order, subscriptions, reviews, settings |
 | `docs/config.js` | The one file you edit on the website side: the web app address |
 | `apps-script/Code.gs` | The backend. Pasted into the Google Sheet's script editor |
 | `apps-script/appsscript.json` | Time zone and web app defaults (optional, see step 4) |
@@ -151,6 +152,19 @@ If step 2 shows "We could not load the order form", see the troubleshooting tabl
 - **If the admin key leaks or Greg loses his phone:** run `rotateAdminKey` in the script editor. The old link stops working. Give Greg the new key and link.
 - **The read-only key for the insights dashboard** (`READ_KEY`): made with `makeReadKey`, which logs it. It only opens the `insights` action: the orders without any customer names, emails, phone numbers, addresses or notes, and it can't change anything. It goes in the `supajuice/secretinsights` repo as the `ORDERS_READ_KEY` secret. If it leaks, run `rotateReadKey` and update that secret.
 - **Invoice prefix:** `SJ` by default, changeable in Settings. Numbers always continue; a number is never reused, even if you delete rows.
+
+## Subscriptions (subscribe.html)
+
+Customers answer six quick questions (what they do, any event and how far out, sessions over an hour a week, their longest session, how they fuel now). The page suggests a box: **Supa 10, 15, 25 or 40** gels a month. They can pick another, choose flavours and delivery, and pay for the first box on Paystack's page.
+
+- **Prices** are set on the admin page under **Settings > Subscription plans** (`sub_plans`, for example `10 22, 15 21, 25 20, 40 19`: gels a month, then the price of one gel). Delivery is as for any order: free from the free delivery number, otherwise the Pudo locker or Courier Guy price. Discount codes don't apply. Blank stops new subscriptions. Subscribers keep their price until they change box.
+- **Each month**, on the day they started (days after the 28th use the 28th), a daily run at about 09:00 (`sendSubscriptionBoxes`, made by `setup`) makes that month's box as an order (shown as **Subscription box** under Orders, with the subscription in the notes) and emails the customer **your box is ready, tap to pay**. Nothing is charged automatically. Once they pay, you get the usual **Paid order ..., ready to pack** email. A box nobody paid for is cancelled when the next one is made.
+- **Collecting subscribers** don't pick a time: their box notes say to arrange one with them.
+- **Managing:** every box email has a private link (`subscribe.html#manage=...`) where the customer can pay the box that is due, change box size or flavours (a box not paid yet is swapped for one with the change), set a race date, skip a box, pause for 1 to 3 months or until they restart, or cancel. You are emailed about each change.
+- **Race month:** with a race date, the box before the race suggests the next box up, with a one-tap link. It never upgrades by itself.
+- **The admin page** has a **Subs** tab: everyone subscribed, their box, flavours, delivery, next box, race and answers, with Skip, Pause, Resume and Cancel. The **Subscriptions** tab of the sheet holds the same, one row per subscription. Leave its **Token** column alone: it is the customer's private link.
+
+To switch it on after updating `Code.gs`: paste it, run `setup` once (it adds the Subscriptions tab and the 09:00 daily run), then deploy a **New version** (see "Changing things later").
 
 ## Paying: on the website only
 

@@ -2564,7 +2564,7 @@ test('admin: settings show the current values and the order page link', async (t
     account_type: 'Cheque', payment_note: 'We will confirm once your payment reflects in our account, then deliver.',
     brand_name: 'Supa Juice', product_name: 'Running gel sachet', currency_symbol: 'R', invoice_prefix: 'SJ',
     alert_email: 'greg@example.com',
-    pudo_shipping: 'on', pudo_collection_box: 'on', sachet_grams: '130',
+    pudo_shipping: 'on', pudo_collection_box: 'on', sachet_grams: '130', sub_plans: '10 22, 15 21, 25 20, 40 19',
     pudo_xs_holds: '12', pudo_xs_box: '6', pudo_xs_locker: '49', pudo_xs_door: '83.94',
     pudo_s_holds: '24', pudo_s_box: '15', pudo_s_locker: '59', pudo_s_door: '83.94',
     pudo_m_holds: '72', pudo_m_box: '18', pudo_m_locker: '69', pudo_m_door: '115.81'
@@ -3431,4 +3431,54 @@ test('order page: with free delivery on, the door and locker buttons say so', as
   await showBag(page);
   assert.equal(await text(page, '#free-nudge-summary'), 'Add 15 more gels for free delivery');
   assert.match(await text(page, '#summary'), /Delivery\s+R30/);
+});
+
+// ---------- Subscriptions (subscribe.html) ----------
+
+test('subscribe page: the answers suggest a box, and subscribing pays the first box on Paystack', async (t) => {
+  const { dev, page, errors } = await open(t, { mode: 'ready', cardPay: true, lockerFees: '14 90, 29 120, 500 150', freeFrom: 20 });
+  await page.goto(dev.siteUrl + '/subscribe.html');
+  await page.waitForFunction(() => document.getElementById('sb-go').textContent === 'Choose Supa 10');
+  // A marathon two to four months out, three long sessions, the longest 2.5 to 4 hours, 1 to 2 gels an hour.
+  await page.click('.pl-card:has(input[value="mid"])');
+  await page.click('.pl-seg-opt:has(input[name="sessions"][value="3"])');
+  await page.click('.pl-seg-opt:has(input[name="longest"][value="3"])');
+  await page.click('.sb-chip:has(input[value="more"])');
+  assert.equal(await page.textContent('#sb-plan-title'), 'Supa 25');
+  assert.equal(await page.textContent('#sb-month-unit'), 'free delivery');
+  // A smaller box, picked by hand, then set up with a Pudo locker.
+  await page.click('#sb-plans .sb-plan-btn:has-text("15")');
+  assert.equal(await page.textContent('#sb-plan-title'), 'Supa 15');
+  await page.click('#sb-go');
+  await page.fill('#sb-address', '12 Beach Rd, Sea Point');
+  await page.fill('#sb-name', 'Jane Doe');
+  await page.fill('#sb-email', 'jane@example.com');
+  assert.equal(await page.textContent('#sb-total-sum'), 'R435');
+  await page.route('https://checkout.paystack.com/**', (r) => r.fulfill({ status: 200, body: 'paystack' }));
+  await Promise.all([page.waitForURL(/checkout\.paystack\.com/), page.click('#sb-submit')]);
+  const sub = dev.gas.rows('Subscriptions')[0];
+  assert.equal(sub.Gels, 15);
+  assert.match(sub.Answers, /Running · event 2-5h 2-4 months out/);
+  assert.equal(dev.gas.rows('Orders')[0]['Unit price'], 21);
+  assert.deepEqual(errors.filter((e) => !/ERR_TUNNEL|ERR_NAME|paystack/i.test(e)), []);
+});
+
+test('subscribe page: the manage link pays, switches box for race month and pauses', async (t) => {
+  const { dev, page } = await open(t, { mode: 'ready', cardPay: true, lockerFees: '14 90, 29 120, 500 150', freeFrom: 20 });
+  const r = dev.gas.call({
+    action: 'subscribe', plan: 15, name: 'Sam Runner', email: 'sam@example.com', ship: 'locker', address: '1 Main Rd',
+    flavours: { orange: 10, cranberry: 5 }, requestId: 'browser_sub_0001', expectedTotal: 435
+  });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  await page.goto(dev.siteUrl + '/subscribe.html#manage=' + r.token + '&plan=25');
+  await page.waitForSelector('#sb-offer:not([hidden])');
+  assert.equal(await page.isHidden('#sb-quiz'), true);
+  assert.match(await page.getAttribute('#sb-due-pay', 'href'), /index\.html\?pay=SJ-0001#sam%40example\.com/);
+  assert.doesNotMatch(page.url(), /manage=/, 'the token is taken out of the address bar');
+  await page.click('#sb-offer-yes');
+  await page.waitForSelector('#sb-m-msg:not([hidden])');
+  assert.match(await page.textContent('#sb-due-text'), /SJ-0002 \(25 gels\) is ready: R500/);
+  await page.click('#sb-m-pause [data-months="1"]');
+  await page.waitForFunction(() => /Paused until/.test(document.getElementById('sb-status').textContent));
+  assert.equal(dev.gas.rows('Subscriptions')[0].Status, 'Paused');
 });

@@ -978,10 +978,15 @@ a {
 }
 .tabs {
   display: flex;
-  gap: var(--s5);
+  flex-wrap: wrap;
+  column-gap: var(--s5);
+}
+@media (max-width: 420px) {
+  .tabs { column-gap: var(--s4); }
 }
 .tab {
   min-height: 44px;
+  min-width: 44px;
   padding: 0;
   border: 0;
   border-bottom: 2px solid transparent;

@@ -644,3 +644,6 @@
   .pl-dot, .pl-big-badge.is-bump { animation: none; }
   .pl-card, .pl-chip, .pl-seg-opt > span { transition: none; }
 }
+
+/* The nudge to subscriptions under the order button. */
+.pl-sub-note a { color: var(--sun); font-weight: 800; text-underline-offset: 3px; }
