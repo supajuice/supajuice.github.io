@@ -10,7 +10,8 @@
  * The pages call this with POST requests. The body is JSON sent as text/plain,
  * which avoids a CORS preflight request (Apps Script cannot answer one).
  *
- * Public actions   config, order, photo, startPayment, confirmPayment
+ * Public actions   config, order, photo, startPayment, confirmPayment,
+ *                  subscribe, subView, subChange (monthly subscriptions, see "Subscriptions")
  * Admin actions    list, create, editOrder, acceptOrder, declineOrder, setStatus, sendInvoice,
  *                  courier, setCollectTime, bulk, getSettings, saveSettings,
  *                  setPhoto, removePhoto
@@ -153,6 +154,7 @@ const SETTING_DEFS = [
   { key: 'pudo_m_box', value: '18', note: 'What one Medium box costs you.' },
   { key: 'pudo_m_locker', value: '69', note: 'Pudo Medium, locker to locker.' },
   { key: 'pudo_m_door', value: '115.81', note: 'Pudo Medium, locker to door.' },
+  { key: 'sub_plans', value: '10 22, 15 21, 25 20, 40 19', note: 'Monthly subscription plans: gels a month, then the price of one gel, separated by commas. For example "10 22, 15 21": 10 gels at R22 each, 15 at R21. Delivery is as for any order (free from the free delivery number). Blank: no new subscriptions.' },
   { key: 'discount_codes', value: '', note: 'Discount codes customers can enter on the order page, separated by commas: the code, then a percent off the sachets or "delivery" for free delivery, then on or off. For example: RUN10 10 on. Set them on the admin page.' },
   { key: 'code_customers', value: '', note: 'Codes only some customers can use, each of them once. Separate codes with ; and list each code, a colon, then the emails it was sent to. For example: THANKS25: anna@example.com, ben@example.com. A code not listed here works for anyone, as often as they like.' },
   { key: 'min_quantity', value: '1', note: 'Fewest sachets one order can include. The quantity starts here.' },
@@ -170,7 +172,7 @@ const SETTING_DEFS = [
 // Longest allowed text per setting.
 const SETTING_MAX = {
   brand_name: 60, product_name: 60, currency_symbol: 4, collection_note: 200, collection_address: 200, alert_email: 120, courier_from: 200,
-  collection_dates: 8000, discount_codes: 4000, code_customers: 8000, collection_hours: 20, locker_fees: 200,
+  collection_dates: 8000, discount_codes: 4000, sub_plans: 200, code_customers: 8000, collection_hours: 20, locker_fees: 200,
   bank_name: 60, account_holder: 80, account_number: 40, branch_code: 20, account_type: 30, payment_note: 300
 };
 
@@ -213,6 +215,9 @@ function handle_(body) {
     if (body.action === 'startPayment') return startPayment_(body);
     if (body.action === 'confirmPayment') return confirmPayment_(body);
     if (body.action === 'payByEft') return payByEft_(body);
+    if (body.action === 'subscribe') return subscribe_(body);
+    if (body.action === 'subView') return subView_(body);
+    if (body.action === 'subChange') return subChange_(body);
     // Paystack's webhook: a hint only. confirmPayment_ asks Paystack before anything changes.
     if (body.event === 'charge.success' && body.data && typeof body.data === 'object') {
       return confirmPayment_({ reference: body.data.reference });
@@ -244,6 +249,8 @@ function handle_(body) {
       case 'reviews': return reviewPanel_();
       case 'previewReview': return previewReview_(body);
       case 'sendReviews': return sendReviews_(body);
+      case 'subs': return listSubs_();
+      case 'subAdmin': return subAdmin_(body);
       default: throw fail_('bad_request', 'Unknown action.');
     }
   } catch (err) {
@@ -276,16 +283,22 @@ function placeKioskOrder_(body) {
   return createOrder_(body, 'kiosk');
 }
 
-// Shared by the public page (source "kiosk") and Greg's page (source "dm").
+// Shared by the public page (source "kiosk"), Greg's page (source "dm") and subscriptions
+// (source "sub": the first box when someone subscribes, then one box a month).
+// A subscription box is priced like an order from the order page (delivery, free delivery from
+// 20), but at its plan's price per gel (body.unitPrice, set by this script, never by a page),
+// with no discount code, no quantity limits and no collection time (Greg arranges it).
 function createOrder_(body, source) {
   const kiosk = source === 'kiosk';
+  const sub = source === 'sub';
+  const customer = kiosk || sub;
 
   const name = clean_(body.name, 80);
   const contact = clean_(body.contact, 80);
   const email = clean_(body.email, 120);
   // The order page sends a door address in parts (street, suburb, city, postal code), so
   // The Courier Guy can price it. Greg's page and older pages send one line.
-  const door = kiosk && body.collect !== true && body.ship !== 'locker' && body.door && typeof body.door === 'object'
+  const door = customer && body.collect !== true && body.ship !== 'locker' && body.door && typeof body.door === 'object'
     ? readDoor_(body.door) : null;
   const address = door ? doorLine_(door) : clean_(body.address, 300);
   const notes = clean_(body.notes, 300);
@@ -296,17 +309,17 @@ function createOrder_(body, source) {
   // Greg picks the Pudo locker nearest the customer's address. Older pages sent a locker instead.
   const locker = toLocker ? clean_(body.address || body.locker, 300) : '';
   const requestId = /^[A-Za-z0-9_-]{8,64}$/.test(String(body.requestId || '')) ? String(body.requestId) : '';
-  const codeText = clean_(body.code, 30);
+  const codeText = sub ? '' : clean_(body.code, 30);
 
   if (!name) throw fail_('invalid', 'Please enter a name.');
-  if (kiosk && !email) throw fail_('invalid', 'Please enter your email address so we can send your invoice.');
+  if (customer && !email) throw fail_('invalid', 'Please enter your email address so we can send your invoice.');
   if (email && !EMAIL_PATTERN.test(email)) throw fail_('invalid', 'That email address does not look right.');
-  if (kiosk && toLocker && !locker) throw fail_('invalid', 'Please enter your address so we can pick the Pudo locker nearest to you.');
+  if (customer && toLocker && !locker) throw fail_('invalid', 'Please enter your address so we can pick the Pudo locker nearest to you.');
   if (door) {
     const missing = doorMissing_(door);
     if (missing) throw fail_('invalid', missing);
   }
-  if (kiosk && !collect && !toLocker && !address) throw fail_('invalid', 'Please enter your delivery address.');
+  if (customer && !collect && !toLocker && !address) throw fail_('invalid', 'Please enter your delivery address.');
   if (kiosk && collect && !collectAt) throw fail_('invalid', 'Please pick a collection time.');
   if (!isFinite(qty) || Math.floor(qty) !== qty || qty < 1) throw fail_('invalid', 'Please choose a quantity of at least 1.');
   // How many of each flavour. An older page sends none: the order is kept without flavours.
@@ -344,8 +357,11 @@ function createOrder_(body, source) {
   try {
     settings = readTypedSettings_();
     if (!settings.ready) throw fail_('not_ready', 'Ordering is not open yet.');
-    if (qty < settings.minQty) throw fail_('invalid', 'The smallest order is ' + settings.minQty + '.');
-    if (qty > settings.maxQty) throw fail_('invalid', 'The most you can order at once is ' + settings.maxQty + '.');
+    if (!sub && qty < settings.minQty) throw fail_('invalid', 'The smallest order is ' + settings.minQty + '.');
+    if (!sub && qty > settings.maxQty) throw fail_('invalid', 'The most you can order at once is ' + settings.maxQty + '.');
+    // The price of one gel: the plan's price for a subscription box, otherwise the usual price.
+    const unitPrice = sub ? round2_(Number(body.unitPrice)) : settings.price;
+    if (!(unitPrice > 0)) throw fail_('invalid', 'That plan has no price.');
 
     const sheet = ordersSheet_();
 
@@ -367,7 +383,7 @@ function createOrder_(body, source) {
     // With fees confirmed per order, a delivery from the order page is a request: the fee is
     // left blank and the total covers the sachets only, until Greg accepts it.
     // With Pudo on, the fee for an order from the order page comes from its box and Pudo size.
-    const pudo = kiosk && settings.ship.on;
+    const pudo = customer && settings.ship.on;
     const tier = pudo ? shipTier_(settings.ship, qty) : null;
     if (pudo && !tier) throw fail_('invalid', 'For more than ' + settings.ship.max + ' sachets, please send us a DM and we will arrange delivery.');
     // A code must be live when the order is placed. Free delivery leaves a collection as it is.
@@ -379,24 +395,24 @@ function createOrder_(body, source) {
     const freeDelivery = !!(code && code.delivery && !collect);
     const percent = code && !code.delivery ? code.percent : 0;
     // Free delivery (door or locker) for big orders. It works alongside a discount code.
-    const freeShip = kiosk && !collect && settings.freeDeliveryFrom > 0 && qty >= settings.freeDeliveryFrom;
+    const freeShip = customer && !collect && settings.freeDeliveryFrom > 0 && qty >= settings.freeDeliveryFrom;
     // Fixed Pudo locker prices: charged straight away, up to the last one. Bigger orders are a request.
-    const lockerRates = kiosk && toLocker && !pudo && !freeDelivery && !freeShip && settings.lockerFees.length > 0;
+    const lockerRates = customer && toLocker && !pudo && !freeDelivery && !freeShip && settings.lockerFees.length > 0;
     const lockerFee = lockerRates ? lockerFeeFor_(settings.lockerFees, qty) : null;
     // Door delivery priced by The Courier Guy. If it could not be priced, Greg sets the fee.
     const courierFee = courier && courier.quote && !freeDelivery && !freeShip ? courier.quote.fee : null;
-    const request = kiosk && !collect && !freeDelivery && !freeShip && (courier ? courierFee === null
+    const request = customer && !collect && !freeDelivery && !freeShip && (courier ? courierFee === null
       : !pudo && (lockerRates ? lockerFee === null : settings.quote));
     const fee = freeDelivery || freeShip ? 0 : courierFee !== null ? courierFee
       : courier ? 0
       : pudo ? (collect ? tier.collect : toLocker ? tier.locker : tier.door)
       : lockerFee !== null ? lockerFee
       : collect || request ? 0 : (customFee !== null ? round2_(customFee) : settings.fee);
-    const totalCents = totalCents_(settings.price, qty, fee, percent);
+    const totalCents = totalCents_(unitPrice, qty, fee, percent);
     const total = totalCents / 100;
 
     // The total the customer saw must still be the real total.
-    if (kiosk && body.expectedTotal !== undefined && Math.round(Number(body.expectedTotal) * 100) !== totalCents) {
+    if (customer && body.expectedTotal !== undefined && Math.round(Number(body.expectedTotal) * 100) !== totalCents) {
       if (courier && !freeDelivery && !freeShip) {
         throw fail_('quote_changed', courierFee === null
           ? 'We could not get a delivery price for your address just now. You can still order: we will email you the delivery fee.'
@@ -413,7 +429,7 @@ function createOrder_(body, source) {
     const fixed = [
       invoice, nowString_(), source,
       safe_(name), safe_(contact), safe_(toLocker ? 'Pudo locker near: ' + locker : address), safe_(notes),
-      qty, settings.price, request ? '' : fee, total,
+      qty, unitPrice, request ? '' : fee, total,
       request ? STATUS.REQUESTED : STATUS.AWAITING, '', '', requestId,
       safe_(email), '', collect ? 'yes' : '', '', collectAt,
       code ? code.code : '', percent, freeDelivery ? 'yes' : ''
@@ -429,17 +445,18 @@ function createOrder_(body, source) {
   // An order from the order page with a price is paid on the page (card switched on).
   // Greg is only told about it once it is paid (or the customer picks bank transfer), so an
   // order someone never pays for doesn't get packed. The courier price is kept for that email.
-  const payOnPage = kiosk && cardAllowed_(order) && !!paystackKey_();
+  // A subscription box is paid the same way, on the page or from the link in its email.
+  const payOnPage = customer && cardAllowed_(order) && !!paystackKey_();
   const quote = courier && courier.quote && order.status === STATUS.AWAITING && !order.freeDelivery ? courier.quote : null;
-  if (kiosk && payOnPage && order.status === STATUS.AWAITING) {
+  if (customer && payOnPage && order.status === STATUS.AWAITING) {
     if (quote) PropertiesService.getScriptProperties().setProperty('ALERT_' + order.invoice, JSON.stringify({ quote: quote }));
-  } else if (kiosk) {
+  } else if (customer) {
     sendAlert_(order, settings, quote);
   }
   // A request gets no email yet: the invoice goes out when Greg accepts it.
   // An order paid on the page gets no unpaid invoice: the paid invoice is emailed once the
-  // payment is confirmed.
-  const emailed = order.email && order.status === STATUS.AWAITING && !payOnPage ? emailInvoice_(order, settings) : undefined;
+  // payment is confirmed. A subscription box gets its own "your box is ready" email instead.
+  const emailed = !sub && order.email && order.status === STATUS.AWAITING && !payOnPage ? emailInvoice_(order, settings) : undefined;
   return orderResponse_(order, settings, emailed);
 }
 
@@ -2169,6 +2186,7 @@ function readTypedSettings_() {
     lockerFees: parseLockerFees_(raw.locker_fees) || [],
     freeDeliveryFrom: freeDeliveryFrom_(raw.free_delivery_from, maxQty),
     codes: parseCodes_(raw.discount_codes) || [],
+    subPlans: parseSubPlans_(raw.sub_plans) || [],
     codeCustomers: parseCodeCustomers_(raw.code_customers),
     // A minimum above the maximum (possible by editing the sheet) is pulled down to the maximum.
     minQty: Math.min(maxQty, Math.max(1, Math.floor(parseNumber_(raw.min_quantity, 1)))),
@@ -2210,6 +2228,7 @@ function publicConfig_(s, slots) {
     // Door delivery priced live by The Courier Guy: the order page asks deliveryQuote for the address.
     courier: courierKey_() && courierFrom_(s) ? { max: s.ship.max } : null,
     codesOn: s.codes.some(function (c) { return c.live; }), // shows the discount code box. The codes stay private.
+    subPlans: s.subPlans, // monthly subscription plans: [{ qty, price }], smallest first
     ready: s.ready
   };
 }
@@ -2393,6 +2412,11 @@ function validateSetting_(key, value) {
       const fees = parseLockerFees_(text);
       if (!fees) throw fail_('invalid', 'Pudo locker prices must look like 15 90, 40 120: the most sachets, then the price, smallest first.');
       return fees.map(function (f) { return f.upTo + ' ' + f.fee; }).join(', ');
+    }
+    case 'sub_plans': {
+      const plans = parseSubPlans_(text);
+      if (!plans) throw fail_('invalid', 'Subscription plans must look like 10 22, 15 21: gels a month, then the price of one gel, smallest first.');
+      return plans.map(function (p) { return p.qty + ' ' + p.price; }).join(', ');
     }
     case 'discount_codes': {
       const codes = parseCodes_(text);
@@ -3281,6 +3305,667 @@ function payByEft_(body) {
 }
 
 // ---------------------------------------------------------------------------
+// Subscriptions
+// ---------------------------------------------------------------------------
+//
+// A customer answers the questions on subscribe.html, which suggests a plan (Supa 10, 15, 25
+// or 40 gels a month, from the sub_plans setting), and subscribes. Each subscription is one row
+// in the Subscriptions tab. Its first box is an order made straight away and paid on the page.
+// After that, once a month (sendSubscriptionBoxes, a daily run made by setup), a new box order
+// is made and the customer is emailed "your box is ready, tap to pay", with the pay link and a
+// link to manage the subscription. Nothing is charged automatically.
+//
+// The manage link carries a secret token (after # so it never reaches a server log). With it
+// the customer can pause, skip, resume, cancel, change their plan or flavours, and set a race
+// date. A month before that race, the box email suggests the next plan up. It never upgrades
+// by itself. Greg sees and can pause, resume or cancel subscriptions on the admin page.
+//
+// Boxes are ordinary orders (source "sub") with the subscription noted on them, so paying,
+// packing, delivery and the "ready to pack" email all work as for any order.
+
+const SUBS_TAB = 'Subscriptions';
+const SUB_HEADERS = ['ID', 'Created', 'Status', 'Gels', 'Price per gel', 'Name', 'Email', 'Contact', 'Delivery',
+  'Address', 'Door', 'Flavours', 'Next box', 'Last box', 'Paused until', 'Race date', 'Answers', 'Token',
+  'Upgrade asked', 'Cancelled on', 'Request ID', 'Boxes'];
+const SC = {
+  ID: 0, CREATED: 1, STATUS: 2, QTY: 3, PRICE: 4, NAME: 5, EMAIL: 6, CONTACT: 7, SHIP: 8,
+  ADDRESS: 9, DOOR: 10, FLAVOURS: 11, NEXT: 12, LAST: 13, PAUSED: 14, RACE: 15, ANSWERS: 16, TOKEN: 17,
+  UPGRADE: 18, CANCELLED: 19, REQUEST: 20, BOXES: 21
+};
+const SUB_FORMATS = SUB_HEADERS.map(function (h, i) { return i === SC.QTY || i === SC.BOXES ? '0' : i === SC.PRICE ? '0.00' : '@'; });
+const SUB_STATUS = { ACTIVE: 'Active', PAUSED: 'Paused', CANCELLED: 'Cancelled' };
+const SUB_PAGE = ORDER_PAGE + 'subscribe.html';
+const SUB_HANDLER = 'sendSubscriptionBoxes';
+const SUB_HOUR = 9;
+const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
+
+// "10 22, 15 21": [{ qty: 10, price: 22 }, { qty: 15, price: 21 }], smallest first.
+// [] when blank (no new subscriptions), null when it cannot be read.
+function parseSubPlans_(text) {
+  const t = String(text || '').trim();
+  if (!t) return [];
+  const out = [];
+  const parts = t.split(',');
+  for (let i = 0; i < parts.length; i++) {
+    const m = parts[i].trim().match(/^(\d+)\s+R?\s*(\d+(?:[.,]\d{1,2})?)$/i);
+    if (!m) return null;
+    const qty = Number(m[1]);
+    const price = round2_(Number(m[2].replace(',', '.')));
+    if (qty < 1 || qty > 200 || !(price > 0) || price > 10000) return null;
+    if (out.length && qty <= out[out.length - 1].qty) return null;
+    out.push({ qty: qty, price: price });
+  }
+  return out;
+}
+
+function planFor_(plans, qty) {
+  return plans.filter(function (p) { return p.qty === qty; })[0] || null;
+}
+
+function planName_(qty) {
+  return 'Supa ' + qty;
+}
+
+function subsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SUBS_TAB);
+  if (!sheet) {
+    sheet = ss.insertSheet(SUBS_TAB);
+    sheet.getRange(1, 1, 1, SUB_HEADERS.length).setValues([SUB_HEADERS]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+// ----- Dates. Plain "yyyy-mm-dd" text in Cape Town time, worked out with UTC arithmetic. -----
+
+function todayText_() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm').slice(0, 10);
+}
+
+function dateMs_(text) {
+  const m = DATE_PATTERN.exec(text || '');
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN;
+}
+
+function dateText_(ms) {
+  return dayOf_(ms).date;
+}
+
+// The same day a month later. Days after the 28th become the 28th, so every month has one.
+function addMonths_(text, n) {
+  const m = DATE_PATTERN.exec(text);
+  const total = Number(m[1]) * 12 + Number(m[2]) - 1 + n;
+  const day = Math.min(Number(m[3]), 28);
+  return dateText_(Date.UTC(Math.floor(total / 12), total % 12, day));
+}
+
+// "Mon 12 Jan 2027"
+function longDate_(text) {
+  const ms = dateMs_(text);
+  if (!isFinite(ms)) return '';
+  return dayOf_(ms).label + ' ' + text.slice(0, 4);
+}
+
+// A race date from a page: "yyyy-mm-dd" from today to two years ahead, or ''.
+function readRaceDate_(v) {
+  const text = str_(v);
+  if (!text) return '';
+  const ms = dateMs_(text);
+  const today = dateMs_(todayText_());
+  if (!isFinite(ms) || dateText_(ms) !== text) throw fail_('invalid', 'That race date does not look right.');
+  if (ms < today || ms > today + 731 * DAY_MS) throw fail_('invalid', 'Please pick a race date from today to two years ahead.');
+  return text;
+}
+
+// ----- Rows -----
+
+function rowToSub_(r) {
+  let flavours = null;
+  let door = null;
+  try { flavours = JSON.parse(str_(r[SC.FLAVOURS]) || 'null'); } catch (err) { flavours = null; }
+  try { door = JSON.parse(str_(r[SC.DOOR]) || 'null'); } catch (err) { door = null; }
+  return {
+    id: str_(r[SC.ID]),
+    created: str_(r[SC.CREATED]),
+    status: str_(r[SC.STATUS]),
+    qty: Number(r[SC.QTY]) || 0,
+    price: Number(r[SC.PRICE]) || 0,
+    name: str_(r[SC.NAME]),
+    email: str_(r[SC.EMAIL]),
+    contact: str_(r[SC.CONTACT]),
+    ship: str_(r[SC.SHIP]),
+    address: str_(r[SC.ADDRESS]),
+    door: door && typeof door === 'object' ? door : null,
+    flavours: flavours && typeof flavours === 'object' ? flavours : null,
+    nextBox: str_(r[SC.NEXT]),
+    lastBox: str_(r[SC.LAST]),
+    pausedUntil: str_(r[SC.PAUSED]),
+    raceDate: str_(r[SC.RACE]),
+    answers: str_(r[SC.ANSWERS]),
+    token: str_(r[SC.TOKEN]),
+    upgradeAsked: str_(r[SC.UPGRADE]),
+    cancelledOn: str_(r[SC.CANCELLED]),
+    requestId: str_(r[SC.REQUEST]),
+    boxes: Number(r[SC.BOXES]) || 0
+  };
+}
+
+function subToRow_(o) {
+  const r = [];
+  r[SC.ID] = o.id; r[SC.CREATED] = o.created; r[SC.STATUS] = o.status; r[SC.QTY] = o.qty; r[SC.PRICE] = o.price;
+  r[SC.NAME] = safe_(o.name); r[SC.EMAIL] = safe_(o.email); r[SC.CONTACT] = safe_(o.contact); r[SC.SHIP] = o.ship;
+  r[SC.ADDRESS] = safe_(o.address); r[SC.DOOR] = o.door ? JSON.stringify(o.door) : '';
+  r[SC.FLAVOURS] = o.flavours ? JSON.stringify(o.flavours) : '';
+  r[SC.NEXT] = o.nextBox; r[SC.LAST] = o.lastBox; r[SC.PAUSED] = o.pausedUntil; r[SC.RACE] = o.raceDate;
+  r[SC.ANSWERS] = safe_(o.answers); r[SC.TOKEN] = o.token; r[SC.UPGRADE] = o.upgradeAsked;
+  r[SC.CANCELLED] = o.cancelledOn; r[SC.REQUEST] = o.requestId; r[SC.BOXES] = o.boxes;
+  return r;
+}
+
+function writeSub_(sheet, rowNum, sub) {
+  if (rowNum > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), Math.max(100, rowNum - sheet.getMaxRows()));
+  const range = sheet.getRange(rowNum, 1, 1, SUB_HEADERS.length);
+  setFormats_(range, [SUB_FORMATS]);
+  range.setValues([subToRow_(sub)]);
+}
+
+// [{ rowNum, sub }] for every subscription.
+function allSubs_(sheet) {
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, SUB_HEADERS.length).getValues()
+    .map(function (r, i) { return { rowNum: i + 2, sub: rowToSub_(r) }; })
+    .filter(function (x) { return x.sub.id !== ''; });
+}
+
+function findSub_(sheet, test) {
+  return allSubs_(sheet).filter(function (x) { return test(x.sub); })[0] || null;
+}
+
+function nextSubId_(sheet) {
+  const props = PropertiesService.getScriptProperties();
+  let highest = Number(props.getProperty('LAST_SUB_NO') || 0);
+  allSubs_(sheet).forEach(function (x) {
+    const m = /(\d+)\s*$/.exec(x.sub.id);
+    if (m) highest = Math.max(highest, parseInt(m[1], 10));
+  });
+  props.setProperty('LAST_SUB_NO', String(highest + 1));
+  return 'SUB-' + String(highest + 1).padStart(4, '0');
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+  } catch (err) {
+    throw fail_('busy', 'We are busy right now. Please try again in a moment.');
+  }
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Splits a plan between the flavours like the customer had it: one flavour stays one flavour,
+// otherwise as even as it goes, the first flavour taking any odd one.
+function splitFlavours_(old, qty) {
+  const out = {};
+  FLAVOURS.forEach(function (f) { out[f.key] = 0; });
+  const used = old ? FLAVOURS.filter(function (f) { return old[f.key] > 0; }) : [];
+  if (used.length === 1) {
+    out[used[0].key] = qty;
+    return out;
+  }
+  const list = used.length ? used : FLAVOURS;
+  list.forEach(function (f, i) {
+    out[f.key] = Math.floor(qty / list.length) + (i < qty % list.length ? 1 : 0);
+  });
+  return out;
+}
+
+// ----- Boxes -----
+
+// Makes this month's box for a subscription: an order at the plan's price. The request id
+// makes it once per subscription per date, so a retry never makes a second box.
+function makeBox_(sub, dateText, number) {
+  const body = {
+    name: sub.name, contact: sub.contact, email: sub.email, qty: sub.qty, unitPrice: sub.price,
+    flavours: sub.flavours, requestId: 'sub_' + sub.id.replace(/[^A-Za-z0-9]/g, '') + '_' + dateText.replace(/-/g, ''),
+    notes: 'Subscription ' + sub.id + ' (' + planName_(sub.qty) + '), box ' + number +
+      (sub.ship === 'collect' ? '. Arrange a collection time with the customer.' : '')
+  };
+  if (sub.ship === 'collect') body.collect = true;
+  else if (sub.ship === 'locker') { body.ship = 'locker'; body.address = sub.address; }
+  else if (sub.door) body.door = sub.door;
+  else body.address = sub.address;
+  return createOrder_(body, 'sub').order;
+}
+
+// The latest box of a subscription, or null.
+function lastBoxOrder_(sub) {
+  if (!sub.lastBox) return null;
+  const sheet = ordersSheet_();
+  const rowNum = findRow_(sheet, sub.lastBox);
+  return rowNum ? rowToOrder_(sheet.getRange(rowNum, 1, 1, HEADERS.length).getValues()[0]) : null;
+}
+
+// A box nobody paid for is cancelled when a newer one replaces it, so unpaid boxes never pile up.
+function dropUnpaidBox_(sub) {
+  const old = lastBoxOrder_(sub);
+  if (old && (old.status === STATUS.AWAITING || old.status === STATUS.REQUESTED)) {
+    setStatus_({ invoice: old.invoice, status: STATUS.CANCELLED });
+    return true;
+  }
+  return false;
+}
+
+// Makes a box now and keeps the subscription up to date. Returns the order.
+function sendBox_(rowNum, sub, s, opts) {
+  opts = opts || {};
+  const today = todayText_();
+  const boxDate = opts.date || today;
+  dropUnpaidBox_(sub);
+  // A replacement box keeps its number and gets a request id of its own.
+  const number = opts.replace ? Math.max(1, sub.boxes) : sub.boxes + 1;
+  const order = makeBox_(sub, opts.replace ? today + 'x' + Date.now().toString(36) : boxDate, number);
+  const upgrade = opts.replace ? null : upgradeFor_(sub, s, boxDate);
+  withLock_(function () {
+    const sheet = subsSheet_();
+    const fresh = rowToSub_(sheet.getRange(rowNum, 1, 1, SUB_HEADERS.length).getValues()[0]);
+    if (fresh.id !== sub.id) return;
+    fresh.lastBox = order.invoice;
+    if (!opts.replace) fresh.boxes = fresh.boxes + 1;
+    if (!opts.keepNext) fresh.nextBox = addMonths_(boxDate, 1);
+    if (upgrade) fresh.upgradeAsked = fresh.raceDate;
+    writeSub_(sheet, rowNum, fresh);
+    Object.assign(sub, fresh);
+  });
+  emailBox_(sub, order, s, upgrade, opts.first ? 'first' : opts.replace ? 'changed' : 'monthly');
+  return order;
+}
+
+// A race in the month after this box, on a plan with a bigger one above it, and not asked
+// about for this race yet: the next plan up. Otherwise null.
+function upgradeFor_(sub, s, boxDate) {
+  if (!sub.raceDate || sub.upgradeAsked === sub.raceDate) return null;
+  const race = dateMs_(sub.raceDate);
+  const box = dateMs_(boxDate);
+  if (!(race >= box && race < dateMs_(addMonths_(boxDate, 1)) + 7 * DAY_MS)) return null;
+  const bigger = s.subPlans.filter(function (p) { return p.qty > sub.qty; })[0];
+  return bigger || null;
+}
+
+function manageLink_(sub, extra) {
+  return SUB_PAGE + '#manage=' + sub.token + (extra || '');
+}
+
+function boxLine_(sub, order, s) {
+  const what = order.qty + ' gels' + (flavourText_(order) ? ' (' + flavourText_(order) + ')' : '');
+  if (order.status === STATUS.REQUESTED) return what + ', ' + money_(order.total, s.currency) + ' plus delivery.';
+  const how = order.collect ? 'collection' : order.fee > 0 ? 'delivery ' + money_(order.fee, s.currency) : 'free delivery';
+  return what + ', ' + money_(order.total, s.currency) + ' with ' + how + '.';
+}
+
+// The box email: what is in it, the tap-to-pay link, and where to manage the subscription.
+// kind: 'first' (just subscribed), 'monthly', or 'changed' (a new plan or flavours).
+function boxEmailText_(sub, order, s, upgrade, kind) {
+  const lines = ['Hi ' + sub.name + ',', ''];
+  if (kind === 'first') {
+    lines.push('Welcome to ' + s.brand + ' subscriptions! You are on ' + planName_(sub.qty) + ': ' +
+      sub.qty + ' gels every month at ' + money_(sub.price, s.currency) + ' a gel.', '',
+    'Your first box (' + order.invoice + '): ' + boxLine_(sub, order, s));
+  } else if (kind === 'changed') {
+    lines.push('Your subscription is now ' + planName_(sub.qty) + '. Here is your box with the change (' + order.invoice + '): ' + boxLine_(sub, order, s));
+  } else {
+    lines.push('Your ' + planName_(sub.qty) + ' box is ready (' + order.invoice + '): ' + boxLine_(sub, order, s));
+  }
+  lines.push('');
+  if (order.status === STATUS.REQUESTED) {
+    lines.push('We will email you the delivery fee for your address shortly. Then you can pay with one tap.');
+  } else if (order.status === STATUS.AWAITING && payLine_(order)) {
+    lines.push('Tap to pay, and we will make it fresh and get it to you:', payLink_(order));
+  } else if (order.status === STATUS.AWAITING) {
+    lines.push('Your invoice with the payment details is on its way in a separate email.');
+  }
+  if (order.collect && order.status !== STATUS.CANCELLED) lines.push('', 'We will be in touch to arrange a collection time in ' + s.collectNote + '.');
+  if (upgrade) {
+    lines.push('', 'Race month! ' + longDate_(sub.raceDate) + ' is coming up. Most people use a few more gels for race practice and the day itself. ' +
+      'Want ' + planName_(upgrade.qty) + ' (' + upgrade.qty + ' gels) for this box instead? Tap here to switch: ' +
+      manageLink_(sub, '&plan=' + upgrade.qty));
+  }
+  lines.push('', 'Off-season, injured or racing soon? Pause, skip a month, change your plan or flavours, or cancel any time:',
+    manageLink_(sub), '', 'Thanks for fuelling with us,', s.brand);
+  return lines.join('\n');
+}
+
+function emailBox_(sub, order, s, upgrade, kind) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) throw new Error('the daily email quota is used up');
+    const subject = kind === 'first' ? 'Welcome to your ' + s.brand + ' subscription (' + planName_(sub.qty) + ')'
+      : kind === 'changed' ? 'Your ' + planName_(sub.qty) + ' box (' + order.invoice + ')'
+      : 'Your ' + planName_(sub.qty) + ' box is ready (' + order.invoice + ')';
+    const message = { to: sub.email, subject: subject, body: boxEmailText_(sub, order, s, upgrade, kind), name: s.brand };
+    if (EMAIL_PATTERN.test(s.alertEmail)) message.replyTo = s.alertEmail;
+    MailApp.sendEmail(message);
+  } catch (err) {
+    console.error('Box email failed for ' + sub.id + ': ' + err);
+  }
+  // Without card payments, the invoice with the bank details goes too.
+  if (order.status === STATUS.AWAITING && !paystackKey_()) emailInvoice_(order, s);
+}
+
+// ----- Subscribing -----
+
+function subscribe_(body) {
+  if (body.website) throw fail_('rejected', 'Could not subscribe.');
+  const s = readTypedSettings_();
+  if (!s.ready || !s.subPlans.length) throw fail_('not_ready', 'Subscriptions are not open yet.');
+  const qty = Number(body.plan);
+  const plan = planFor_(s.subPlans, qty);
+  if (!plan) throw fail_('price_changed', 'That plan has changed. Please pick your plan again.', { config: publicConfig_(s) });
+  const requestId = /^[A-Za-z0-9_-]{8,64}$/.test(String(body.requestId || '')) ? String(body.requestId) : '';
+  if (!requestId) throw fail_('bad_request', 'Could not subscribe. Please reload the page and try again.');
+  const name = clean_(body.name, 80);
+  const email = clean_(body.email, 120);
+  if (!name) throw fail_('invalid', 'Please enter your name.');
+  if (!email || !EMAIL_PATTERN.test(email)) throw fail_('invalid', 'Please enter an email address that works: your box emails go there.');
+  const ship = body.collect === true ? 'collect' : body.ship === 'locker' ? 'locker' : 'door';
+  const door = ship === 'door' && body.door && typeof body.door === 'object' ? readDoor_(body.door) : null;
+  const raceDate = readRaceDate_(body.raceDate);
+  const flavours = readFlavours_(body.flavours, qty) || splitFlavours_(null, qty);
+
+  // The same request again (a double tap) gives back the subscription it already made.
+  const sheet = subsSheet_();
+  const existing = findSub_(sheet, function (x) { return x.requestId === requestId; });
+  if (existing) {
+    const box = lastBoxOrder_(existing.sub);
+    return { ok: true, sub: publicSub_(existing.sub, s, box), order: box, token: existing.sub.token };
+  }
+
+  // The first box: checked and priced like any order (address, delivery fee, expected total).
+  takeKioskSlot_();
+  const today = todayText_();
+  const first = createOrder_({
+    name: name, contact: clean_(body.contact, 80), email: email, qty: qty, unitPrice: plan.price, flavours: flavours,
+    collect: ship === 'collect', ship: ship === 'locker' ? 'locker' : '', address: ship === 'door' && door ? '' : body.address,
+    door: door, requestId: requestId, expectedTotal: body.expectedTotal,
+    notes: 'Subscription (' + planName_(qty) + '), box 1' + (ship === 'collect' ? '. Arrange a collection time with the customer.' : '')
+  }, 'sub').order;
+
+  const sub = withLock_(function () {
+    const again = findSub_(sheet, function (x) { return x.requestId === requestId; });
+    if (again) return again.sub;
+    const made = {
+      id: nextSubId_(sheet), created: nowString_(), status: SUB_STATUS.ACTIVE, qty: qty, price: plan.price,
+      name: name, email: email, contact: clean_(body.contact, 80), ship: ship,
+      address: ship === 'door' ? first.address : ship === 'locker' ? clean_(body.address, 300) : '',
+      door: door, flavours: flavours, nextBox: addMonths_(today, 1), lastBox: first.invoice, pausedUntil: '',
+      raceDate: raceDate, answers: clean_(body.answers, 400), token: newKey_(), upgradeAsked: '', cancelledOn: '',
+      requestId: requestId, boxes: 1
+    };
+    writeSub_(sheet, sheet.getLastRow() + 1, made);
+    SpreadsheetApp.flush();
+    return made;
+  });
+  // Put the subscription on the first box, now that it has a number.
+  try {
+    const orders = ordersSheet_();
+    const rowNum = findRow_(orders, first.invoice);
+    if (rowNum) orders.getRange(rowNum, COL.NOTES + 1).setValue(safe_(first.notes.replace('Subscription (', 'Subscription ' + sub.id + ' (')));
+  } catch (err) {
+    console.error('Could not note the subscription on ' + first.invoice + ': ' + err);
+  }
+  emailBox_(sub, first, s, null, 'first');
+  alertSub_(sub, s, 'New subscription ' + sub.id + ': ' + planName_(sub.qty) + ' for ' + sub.name,
+    'First box: ' + first.invoice + ' (' + first.status + ').');
+  return { ok: true, sub: publicSub_(sub, s, first), order: first, token: sub.token };
+}
+
+// Tells Greg about a new, changed or cancelled subscription.
+function alertSub_(sub, s, subject, extra) {
+  if (!EMAIL_PATTERN.test(s.alertEmail)) return;
+  try {
+    MailApp.sendEmail(s.alertEmail, subject, [
+      subject + '.', '',
+      'Plan: ' + planName_(sub.qty) + ', ' + sub.qty + ' gels a month at ' + money_(sub.price, s.currency) + ' a gel',
+      'Flavours: ' + (flavourText_(sub) || 'not chosen'),
+      'Name: ' + sub.name, 'Email: ' + sub.email, 'Contact: ' + (sub.contact || '-'),
+      'Delivery: ' + shipText_(sub),
+      'Next box: ' + (sub.status === SUB_STATUS.ACTIVE ? longDate_(sub.nextBox) : sub.status),
+      sub.raceDate ? 'Race: ' + longDate_(sub.raceDate) : '',
+      sub.answers ? 'Their answers: ' + sub.answers : ''
+    ].filter(function (l, i) { return l !== '' || i === 1; }).concat(extra ? ['', extra] : []).join('\n'));
+  } catch (err) {
+    console.error('Subscription alert failed: ' + err);
+  }
+}
+
+function shipText_(sub) {
+  return sub.ship === 'collect' ? 'collects' : sub.ship === 'locker' ? 'Pudo locker near ' + sub.address : 'to the door, ' + sub.address;
+}
+
+// What the customer's manage page shows. Never the token of anyone else, never the door parts.
+function publicSub_(sub, s, box) {
+  return {
+    id: sub.id,
+    status: sub.status,
+    qty: sub.qty,
+    price: sub.price,
+    plan: planName_(sub.qty),
+    name: sub.name,
+    email: sub.email,
+    ship: sub.ship,
+    address: sub.address,
+    flavours: sub.flavours,
+    nextBox: sub.status === SUB_STATUS.ACTIVE ? sub.nextBox : '',
+    nextBoxLabel: sub.status === SUB_STATUS.ACTIVE ? longDate_(sub.nextBox) : '',
+    pausedUntil: sub.pausedUntil,
+    pausedUntilLabel: sub.pausedUntil ? longDate_(sub.pausedUntil) : '',
+    raceDate: sub.raceDate,
+    raceLabel: sub.raceDate ? longDate_(sub.raceDate) : '',
+    box: box ? { invoice: box.invoice, status: box.status, total: box.total, qty: box.qty, unpaid: box.status === STATUS.AWAITING } : null,
+    plans: s.subPlans,
+    currency: s.currency,
+    freeDeliveryFrom: s.freeDeliveryFrom,
+    cardPay: !!paystackKey_()
+  };
+}
+
+function subByToken_(token) {
+  const t = String(token || '');
+  if (!TOKEN_PATTERN.test(t)) {
+    Utilities.sleep(700);
+    throw fail_('not_found', 'That link is not right. Use the link in your latest box email.');
+  }
+  const found = findSub_(subsSheet_(), function (x) { return sameText_(x.token, t); });
+  if (!found) {
+    Utilities.sleep(700);
+    throw fail_('not_found', 'That link is not right. Use the link in your latest box email.');
+  }
+  return found;
+}
+
+function subView_(body) {
+  const found = subByToken_(body.token);
+  return { ok: true, sub: publicSub_(found.sub, readTypedSettings_(), lastBoxOrder_(found.sub)) };
+}
+
+// The customer changes their subscription. op: pause (months 1 to 3, or 0 until they resume),
+// resume, cancel, plan (qty, and optionally flavours), flavours, race (date or '').
+function subChange_(body) {
+  const found = subByToken_(body.token);
+  return changeSub_(found.rowNum, found.sub.id, body, 'customer');
+}
+
+// Greg's page: the same changes by subscription id (pause, resume, cancel).
+function subAdmin_(body) {
+  const id = clean_(body.id, 20);
+  const found = findSub_(subsSheet_(), function (x) { return x.id === id; });
+  if (!found) throw fail_('not_found', 'Subscription ' + id + ' was not found.');
+  if (['pause', 'resume', 'cancel', 'skip'].indexOf(body.op) === -1) throw fail_('invalid', 'Unknown change.');
+  const out = changeSub_(found.rowNum, id, body, 'admin');
+  return { ok: true, subs: listSubs_().subs, sub: out.sub };
+}
+
+function changeSub_(rowNum, id, body, who) {
+  const s = readTypedSettings_();
+  const op = String(body.op || '');
+  const today = todayText_();
+  // On restarting, a box is due a month after the last one was made, or today if that has passed.
+  let dueAfterLast = today;
+  if (op === 'resume') {
+    const before = rowToSub_(subsSheet_().getRange(rowNum, 1, 1, SUB_HEADERS.length).getValues()[0]);
+    const last = lastBoxOrder_(before);
+    const made = last && last.status !== STATUS.CANCELLED ? last.created.slice(0, 10) : '';
+    if (DATE_PATTERN.test(made) && addMonths_(made, 1) > today) dueAfterLast = addMonths_(made, 1);
+  }
+  let boxNow = false;   // a box is made straight away (resume when one is due, or a change to the unpaid box)
+  let replace = false;  // the unpaid box is swapped for one with the change
+  let note = '';
+
+  const sub = withLock_(function () {
+    const sheet = subsSheet_();
+    const sub = rowToSub_(sheet.getRange(rowNum, 1, 1, SUB_HEADERS.length).getValues()[0]);
+    if (sub.id !== id) throw fail_('busy', 'Please try again.');
+    if (sub.status === SUB_STATUS.CANCELLED && op !== 'resume') throw fail_('invalid', 'This subscription is cancelled. Tap Restart to get boxes again.');
+    if (op === 'pause') {
+      const months = Number(body.months);
+      if ([0, 1, 2, 3].indexOf(months) === -1) throw fail_('invalid', 'Pause for 1, 2 or 3 months, or until you restart it.');
+      const from = sub.nextBox && sub.nextBox >= today ? sub.nextBox : today;
+      sub.status = SUB_STATUS.PAUSED;
+      sub.pausedUntil = months ? addMonths_(from, months) : '';
+      if (months) sub.nextBox = sub.pausedUntil;
+      note = months ? 'paused until ' + longDate_(sub.pausedUntil) : 'paused until they restart it';
+    } else if (op === 'skip') {
+      if (sub.status !== SUB_STATUS.ACTIVE) throw fail_('invalid', 'Only an active subscription can skip a box.');
+      sub.nextBox = addMonths_(sub.nextBox && sub.nextBox >= today ? sub.nextBox : today, 1);
+      note = 'skipped a box, next one ' + longDate_(sub.nextBox);
+    } else if (op === 'resume') {
+      if (sub.status === SUB_STATUS.ACTIVE) return sub;
+      const wasCancelled = sub.status === SUB_STATUS.CANCELLED;
+      sub.status = SUB_STATUS.ACTIVE;
+      sub.pausedUntil = '';
+      sub.cancelledOn = '';
+      // The next box is a month after the last one, or now if that is already past.
+      sub.nextBox = dueAfterLast;
+      boxNow = dueAfterLast <= today;
+      note = wasCancelled ? 'restarted' : 'resumed';
+    } else if (op === 'cancel') {
+      sub.status = SUB_STATUS.CANCELLED;
+      sub.cancelledOn = nowString_();
+      sub.pausedUntil = '';
+      note = 'cancelled';
+    } else if (op === 'plan' || op === 'flavours') {
+      const qty = op === 'plan' ? Number(body.qty) : sub.qty;
+      const plan = planFor_(s.subPlans, qty);
+      if (!plan) throw fail_('invalid', 'That plan is not offered any more. Please pick another.');
+      const flavours = readFlavours_(body.flavours, qty) || splitFlavours_(sub.flavours, qty);
+      if (op === 'plan' && qty === sub.qty && JSON.stringify(flavours) === JSON.stringify(sub.flavours)) return sub;
+      sub.qty = qty;
+      sub.price = plan.price;
+      sub.flavours = flavours;
+      note = op === 'plan' ? 'changed to ' + planName_(qty) : 'changed flavours to ' + flavourText_(sub);
+      replace = true;
+    } else if (op === 'race') {
+      sub.raceDate = readRaceDate_(body.raceDate);
+      note = sub.raceDate ? 'race on ' + longDate_(sub.raceDate) : 'race date removed';
+    } else {
+      throw fail_('invalid', 'Unknown change.');
+    }
+    writeSub_(sheet, rowNum, sub);
+    SpreadsheetApp.flush();
+    return sub;
+  });
+
+  // A change of plan or flavours swaps a box that is not paid yet for a new one with the change.
+  // A paid box is left as it is: the change starts with the next box.
+  let order = null;
+  if (replace && sub.status === SUB_STATUS.ACTIVE) {
+    const box = lastBoxOrder_(sub);
+    if (box && (box.status === STATUS.AWAITING || box.status === STATUS.REQUESTED)) {
+      order = sendBox_(rowNum, sub, s, { replace: true, keepNext: true });
+    }
+  }
+  if (boxNow) order = sendBox_(rowNum, sub, s, {});
+  if (note && who !== 'admin' && op !== 'race') alertSub_(sub, s, 'Subscription ' + sub.id + ' ' + note, order ? 'New box: ' + order.invoice + '.' : '');
+  return { ok: true, sub: publicSub_(sub, s, order || lastBoxOrder_(sub)), order: order };
+}
+
+// ----- The daily run -----
+
+/** Runs every day at about 09:00 (started by setup): makes the boxes that are due and emails them. */
+function sendSubscriptionBoxes() {
+  const s = readTypedSettings_();
+  if (!s.ready) return { sent: 0 };
+  const today = todayText_();
+  const sheet = subsSheet_();
+  let sent = 0;
+  let failed = 0;
+  allSubs_(sheet).forEach(function (x) {
+    let sub = x.sub;
+    try {
+      // A pause that ends today: back to active, and today's box goes out.
+      if (sub.status === SUB_STATUS.PAUSED && sub.pausedUntil && sub.pausedUntil <= today) {
+        sub = withLock_(function () {
+          const fresh = rowToSub_(sheet.getRange(x.rowNum, 1, 1, SUB_HEADERS.length).getValues()[0]);
+          if (fresh.id !== sub.id || fresh.status !== SUB_STATUS.PAUSED) return fresh;
+          fresh.status = SUB_STATUS.ACTIVE;
+          fresh.nextBox = fresh.pausedUntil;
+          fresh.pausedUntil = '';
+          writeSub_(sheet, x.rowNum, fresh);
+          return fresh;
+        });
+      }
+      if (sub.status !== SUB_STATUS.ACTIVE || !DATE_PATTERN.test(sub.nextBox) || sub.nextBox > today) return;
+      sendBox_(x.rowNum, sub, s, { date: sub.nextBox });
+      sent++;
+    } catch (err) {
+      failed++;
+      console.error('Subscription box failed for ' + sub.id + ': ' + (err && err.publicMessage ? err.publicMessage : err));
+    }
+  });
+  if (failed && EMAIL_PATTERN.test(s.alertEmail)) {
+    try {
+      MailApp.sendEmail(s.alertEmail, 'Some subscription boxes could not be made',
+        failed + ' subscription box(es) due today could not be made. They will be tried again tomorrow. Check the Subscriptions tab.');
+    } catch (err) { /* nothing more to do */ }
+  }
+  Logger.log('Subscription boxes: ' + sent + ' sent' + (failed ? ', ' + failed + ' failed' : '') + '.');
+  return { sent: sent, failed: failed };
+}
+
+function installSubTrigger_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === SUB_HANDLER) ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger(SUB_HANDLER).timeBased().everyDays(1).atHour(SUB_HOUR).nearMinute(0).create();
+}
+
+// ----- Greg's page -----
+
+function listSubs_() {
+  const s = readTypedSettings_();
+  const subs = allSubs_(subsSheet_()).map(function (x) {
+    const o = x.sub;
+    return {
+      id: o.id, created: o.created, status: o.status, qty: o.qty, price: o.price, plan: planName_(o.qty),
+      name: o.name, email: o.email, contact: o.contact, ship: o.ship, address: o.address,
+      flavours: flavourText_(o), nextBox: o.status === SUB_STATUS.ACTIVE ? o.nextBox : '', pausedUntil: o.pausedUntil,
+      raceDate: o.raceDate, answers: o.answers, lastBox: o.lastBox, boxes: o.boxes, cancelledOn: o.cancelledOn
+    };
+  }).reverse();
+  const active = subs.filter(function (o) { return o.status === SUB_STATUS.ACTIVE; });
+  return {
+    ok: true, subs: subs, currency: s.currency,
+    gelsPerMonth: active.reduce(function (n, o) { return n + o.qty; }, 0),
+    monthly: round2_(active.reduce(function (n, o) { return n + o.qty * o.price; }, 0))
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Admin key
 // ---------------------------------------------------------------------------
 
@@ -3461,9 +4146,14 @@ function setup() {
   }
   // The daily collection reminder, at about 17:00.
   installReminderTrigger_();
+  // Subscriptions: the tab, and the daily run at about 09:00 that sends the boxes that are due.
+  const subs = subsSheet_();
+  subs.getRange(1, 1, 1, SUB_HEADERS.length).setValues([SUB_HEADERS]).setFontWeight('bold');
+  subs.setFrozenRows(1);
+  installSubTrigger_();
 
   Logger.log(created ? 'Setup done. Admin key created.' : 'Setup done. Admin key already existed.');
-  Logger.log('Collection reminders run every day at about 17:00.');
+  Logger.log('Collection reminders run every day at about 17:00. Subscription boxes go out every day at about 09:00.');
   Logger.log('Admin key: ' + props.getProperty('ADMIN_KEY'));
   Logger.log('Give the key only to the person who runs the orders.');
 }

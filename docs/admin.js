@@ -60,6 +60,14 @@
       ]
     },
     {
+      id: 'subs',
+      title: 'Subscription plans',
+      about: 'Monthly boxes and their price per gel',
+      fields: [
+        { key: 'sub_plans', label: 'Plans', hint: 'Gels a month, then the price of one gel, separated by commas. For example 10 22, 15 21, 25 20, 40 19. Delivery is as for any order, free from the number above. Existing subscribers keep their price until they change box. Leave blank to stop new subscriptions.', wide: true, max: 200 }
+      ]
+    },
+    {
       id: 'codes',
       title: 'Discount codes',
       about: 'Codes customers enter for money off or free delivery',
@@ -290,7 +298,7 @@
   }
 
   function syncPanels() {
-    ['orders', 'new', 'reviews', 'settings'].forEach(function (t) {
+    ['orders', 'new', 'subs', 'reviews', 'settings'].forEach(function (t) {
       $('panel-' + t).hidden = !(state.screen === 'app' && state.tab === t);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (b) {
@@ -318,6 +326,7 @@
     if (name === 'orders' && state.shown && Date.now() - state.loadedAt > STALE_AFTER) refresh({ quiet: true });
     if (name === 'settings' && !state.settingsLoaded) loadSettings();
     if (name === 'reviews' && !rv.loading) loadReviews();
+    if (name === 'subs' && !sb.loading) loadSubs();
   }
 
   // ---------- Sign in ----------
@@ -1148,7 +1157,7 @@
     if (o.deliveredOn) row.appendChild(el('span', null, (o.collect ? 'Collected ' : 'Delivered ') + SJ.formatWhen(o.deliveredOn)));
     if (o.emailedOn) row.appendChild(el('span', null, 'Invoice emailed ' + SJ.formatWhen(o.emailedOn)));
     if (o.editedOn) row.appendChild(el('span', null, 'Edited ' + SJ.formatWhen(o.editedOn)));
-    row.appendChild(el('span', null, o.source === 'kiosk' ? 'From the order page' : 'DM order'));
+    row.appendChild(el('span', null, o.source === 'kiosk' ? 'From the order page' : o.source === 'sub' ? 'Subscription box' : 'DM order'));
     return row;
   }
 
@@ -3229,6 +3238,115 @@
       box.focus({ preventScroll: true });
       box.setSelectionRange(keepSearch, keepSearch);
     }
+  }
+
+
+  // ---------- Subscriptions ----------
+  //
+  // Everyone subscribed, newest first: their box, flavours, delivery, next box and answers.
+  // Greg can pause, resume or cancel one (the customer can do the same from their own link).
+  // Each month's box shows up under Orders as a "Subscription box" like any other order.
+
+  var sb = { loading: false, loaded: false, data: null, error: '', working: '', filter: 'Active', message: '' };
+
+  async function loadSubs() {
+    sb.loading = true;
+    renderSubs();
+    try {
+      sb.data = await SJ.api('subs', { key: state.key });
+      sb.loaded = true;
+      sb.error = '';
+    } catch (err) {
+      if (err.code === 'unauthorized') { lock(err.message); return; }
+      sb.error = err.message;
+    } finally {
+      sb.loading = false;
+    }
+    renderSubs();
+  }
+
+  async function subAction(o, body, done) {
+    sb.working = o.id;
+    sb.message = '';
+    renderSubs();
+    try {
+      var res = await SJ.api('subAdmin', Object.assign({ key: state.key, id: o.id }, body));
+      sb.data.subs = res.subs;
+      sb.message = o.name + ': ' + done;
+      var refreshed = await SJ.api('subs', { key: state.key });
+      sb.data = refreshed;
+    } catch (err) {
+      if (err.code === 'unauthorized') { lock(err.message); return; }
+      sb.message = err.message;
+    } finally {
+      sb.working = '';
+    }
+    renderSubs();
+  }
+
+  function subCard(o) {
+    var c = sb.data.currency;
+    var busy = sb.working === o.id;
+    var card = el('article', { class: 'order', 'aria-label': o.name, 'data-sub': o.id });
+    var st = o.status === 'Active' ? 'paid' : o.status === 'Paused' ? 'awaiting' : 'cancelled';
+    card.appendChild(el('div', { class: 'order-who' }, el('span', { class: 'order-name' }, o.name),
+      el('span', { class: 'order-tags' }, el('span', { class: 'status status-' + st }, o.status))));
+    card.appendChild(el('p', { class: 'order-text' }, o.plan + ' · ' + o.qty + ' gels at ' + SJ.money(o.price, c) + ' · ' + (o.flavours || 'no flavours')));
+    card.appendChild(el('p', { class: 'order-meta' },
+      (o.ship === 'collect' ? 'Collects' : o.ship === 'locker' ? 'Pudo locker near ' + o.address : 'Door: ' + o.address)));
+    card.appendChild(el('p', { class: 'order-meta' },
+      (o.status === 'Active' ? 'Next box ' + SJ.formatDay(o.nextBox) : o.status === 'Paused' ? (o.pausedUntil ? 'Paused until ' + SJ.formatDay(o.pausedUntil) : 'Paused until they restart') : 'Cancelled ' + SJ.formatDay(o.cancelledOn)) +
+      ' · ' + plural(o.boxes, 'box', 'boxes') + (o.lastBox ? ' · last ' + o.lastBox : '') + (o.raceDate ? ' · race ' + SJ.formatDay(o.raceDate) : '')));
+    card.appendChild(el('p', { class: 'order-meta' }, o.email + (o.contact ? ' · ' + o.contact : '') + ' · ' + o.id));
+    if (o.answers) card.appendChild(el('p', { class: 'fine' }, o.answers));
+    var actions = el('div', { class: 'order-actions' });
+    if (o.status === 'Active') {
+      actions.appendChild(actionButton('Skip next box', 'btn-quiet', 'sub-skip', function () { subAction(o, { op: 'skip' }, 'next box skipped.'); }, busy));
+      actions.appendChild(actionButton('Pause 1 month', 'btn-quiet', 'sub-pause', function () { subAction(o, { op: 'pause', months: 1 }, 'paused for a month.'); }, busy));
+    } else {
+      actions.appendChild(actionButton(o.status === 'Cancelled' ? 'Restart' : 'Resume', 'btn-primary', 'sub-resume', function () { subAction(o, { op: 'resume' }, 'restarted. A box is sent when one is due.'); }, busy));
+    }
+    if (o.status !== 'Cancelled') {
+      actions.appendChild(actionButton('Cancel', 'btn-quiet', 'sub-cancel', function () {
+        if (window.confirm('Cancel ' + o.name + '’s subscription? No more boxes will be sent.')) subAction(o, { op: 'cancel' }, 'cancelled.');
+      }, busy));
+    }
+    card.appendChild(actions);
+    return card;
+  }
+
+  function renderSubs() {
+    var panel = $('panel-subs');
+    SJ.clear(panel);
+    panel.appendChild(el('div', { class: 'stack-sm' },
+      el('h2', { class: 'section-title' }, 'Subscriptions'),
+      el('p', { class: 'fine' }, 'Each month, on the day they started, a box order is made and the customer is emailed a tap-to-pay link. It shows under Orders as a Subscription box, and you get the usual "ready to pack" email once it is paid. Plans and prices are in Settings > Subscription plans.')));
+    if (!sb.loaded) {
+      panel.appendChild(sb.error
+        ? el('div', { class: 'stack' }, el('p', null, sb.error), el('button', { type: 'button', class: 'btn btn-primary', onclick: loadSubs }, 'Try again'))
+        : el('p', { class: 'fine', role: 'status' }, 'Loading subscriptions…'));
+      return;
+    }
+    var d = sb.data;
+    panel.appendChild(el('p', { class: 'order-text', 'data-role': 'sub-totals' },
+      d.gelsPerMonth + ' gels a month from active subscriptions, about ' + SJ.money(d.monthly, d.currency) + ' a month before delivery.'));
+    if (sb.message) panel.appendChild(el('div', { class: 'alert alert-ok', role: 'status' }, el('p', null, sb.message)));
+    var chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Show' });
+    ['Active', 'Paused', 'Cancelled', 'All'].forEach(function (f) {
+      var n = f === 'All' ? d.subs.length : d.subs.filter(function (o) { return o.status === f; }).length;
+      var b = el('button', { type: 'button', class: 'chip', 'aria-pressed': sb.filter === f ? 'true' : 'false' }, f, el('span', { class: 'chip-count' }, String(n)));
+      b.addEventListener('click', function () { sb.filter = f; sb.message = ''; renderSubs(); });
+      chips.appendChild(b);
+    });
+    panel.appendChild(chips);
+    var list = d.subs.filter(function (o) { return sb.filter === 'All' || o.status === sb.filter; });
+    if (!list.length) {
+      panel.appendChild(el('div', { class: 'empty' }, el('p', null, d.subs.length ? 'None here.' : 'No subscriptions yet. They start on subscribe.html.')));
+      return;
+    }
+    var ul = el('ul', { class: 'orders', 'data-role': 'sub-list' });
+    list.forEach(function (o) { ul.appendChild(el('li', null, subCard(o))); });
+    panel.appendChild(ul);
   }
 
   // ---------- Start ----------

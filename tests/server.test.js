@@ -79,7 +79,8 @@ test('orders are refused until price and bank details are set', () => {
 test('public config shows the price but no bank details', () => {
   const { gas } = ready();
   const cfg = gas.call({ action: 'config' }).config;
-  const { collectSlots, flavours, ...rest } = cfg;
+  const { collectSlots, flavours, subPlans, ...rest } = cfg;
+  assert.equal(subPlans.length, 4, 'the subscription plans are public');
   assert.deepEqual(flavours, [{ key: 'orange', name: 'Orange' }, { key: 'cranberry', name: 'Cranberry' }]);
   assert.deepEqual(rest, {
     brand: 'Supa Juice', product: 'Running gel sachet', price: 40, fee: 30, currency: 'R',
@@ -2446,8 +2447,9 @@ test('setup turns on one daily reminder run at about 5pm, and running it again k
   const gas = createGas();
   gas.run('setup()');
   gas.run('setup()');
-  assert.equal(gas.triggers.length, 1);
-  const t = gas.triggers[0];
+  const runs = gas.triggers.filter((x) => x.getHandlerFunction() === 'sendCollectionReminders');
+  assert.equal(runs.length, 1);
+  const t = runs[0];
   assert.equal(t.getHandlerFunction(), 'sendCollectionReminders');
   assert.equal(t.everyDays, 1);
   assert.equal(t.atHour, 17);

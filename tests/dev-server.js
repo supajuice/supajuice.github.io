@@ -126,7 +126,7 @@ function build(mode, opts) {
     expectOk(gas.call({
       action: 'saveSettings', key,
       values: Object.assign({
-        price: '40',
+        price: String(opts.price || 40),
         delivery_fee: String(opts.fee === undefined ? 30 : opts.fee),
         alert_email: 'greg@example.com',
         collection_note: 'Sea Point',
@@ -309,6 +309,9 @@ if (require.main === module) {
     pudo: args.pudo === 'true', // --pudo=true for fees worked out from the box and Pudo size
     cardPay: args.card === 'true', // --card=true for card payments with a stand-in for Paystack
     courier: args.courier === 'true', // --courier=true for door prices from a stand-in for The Courier Guy
+    price: args.price ? Number(args.price) : undefined, // --price=25 for the price of one gel
+    lockerFees: args['locker-fees'], // --locker-fees="14 90, 29 120, 500 150" for fixed Pudo locker prices
+    freeFrom: args['free-from'] ? Number(args['free-from']) : undefined, // --free-from=20 for free delivery from 20
     collections: args.collections !== 'false', // sample collection orders, --collections=false for none
     sitePort: Number(args['site-port'] || 5173),
     apiPort: Number(args['api-port'] || 5174)

@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Subscriptions · Supa Juice</title>
+  <meta name="description" content="Supa Juice gels every month, for less. Answer six quick questions about your training and we pick the box that fits. Pause or cancel any time.">
+  <meta name="theme-color" content="#FFD21F">
+  <meta property="og:title" content="Supa Subscriptions">
+  <meta property="og:description" content="Six quick questions. The right box of gels every month, for less than buying one-off.">
+  <meta property="og:image" content="img/share.jpg">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="app.css?v=20261112a">
+  <link rel="stylesheet" href="shop.css?v=20261211idx">
+  <link rel="stylesheet" href="planner.css?v=20261214sub">
+  <link rel="stylesheet" href="subscribe.css?v=20261214sub">
+  <script src="pixel.js?v=20261112p" async></script>
+</head>
+<body class="shop planner-page sub-page">
+  <a class="skip" href="#sb-form">Skip to the questions</a>
+
+  <header class="bar">
+    <div class="bar-inner">
+      <a class="bar-mark" href="index.html" aria-label="Supa Juice home"><span class="bar-name">Supa Juice</span></a>
+      <nav class="bar-nav" aria-label="Site">
+        <a class="bar-link bar-link--keep" href="subscribe.html" aria-current="page">Subscribe</a>
+        <a class="bar-link" href="planner.html">Fuel planner</a>
+        <a class="bar-link" href="about.html">Our story</a>
+        <a class="bar-cta" href="index.html#order">Order gels</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="pl-hero" aria-labelledby="sb-title">
+      <div class="wrap pl-hero-inner">
+        <div class="pl-hero-copy">
+          <p class="eyebrow">Supa Subscriptions</p>
+          <h1 class="pl-title" id="sb-title">Your gels, every month, sorted</h1>
+          <p class="pl-hero-text" id="sb-hero-text">Tell us how you train. We pick the box that fits and send it every month, for less than buying one-off. Pause or cancel any time.</p>
+        </div>
+        <ul class="pl-promise" aria-label="What subscribing is like">
+          <li><b>6</b><small>quick questions</small></li>
+          <li><b id="sb-save-most">24%</b><small>off, at most</small></li>
+          <li><b>0</b><small>lock-in</small></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- The questions and the box they point to. Hidden when someone opens their manage link. -->
+    <section class="pl-main" id="sb-quiz" aria-label="Find your box">
+      <div class="wrap pl-grid">
+        <form class="pl-form" id="sb-form" novalidate>
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="kicker-num">1</span><span class="pl-q-title">What are you fuelling?</span></legend>
+            <div class="sb-chips">
+              <label class="sb-chip"><input type="radio" name="sport" value="run" checked><span>Running</span></label>
+              <label class="sb-chip"><input type="radio" name="sport" value="ride"><span>Riding</span></label>
+              <label class="sb-chip"><input type="radio" name="sport" value="hike"><span>Hiking</span></label>
+              <label class="sb-chip"><input type="radio" name="sport" value="multi"><span>A mix</span></label>
+              <label class="sb-chip"><input type="radio" name="sport" value="other"><span>Gym and more</span></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="kicker-num">2</span><span class="pl-q-title">Got an event coming up?</span></legend>
+            <div class="pl-cards sb-cards--four">
+              <label class="pl-card">
+                <input type="radio" name="event" value="none" checked>
+                <span class="pl-card-name">Not really</span>
+                <span class="pl-card-sub">Just for the love of it.</span>
+              </label>
+              <label class="pl-card">
+                <input type="radio" name="event" value="short">
+                <span class="pl-card-name">Up to 2h</span>
+                <span class="pl-card-sub">A 10k, a half, a short race.</span>
+              </label>
+              <label class="pl-card">
+                <input type="radio" name="event" value="mid">
+                <span class="pl-card-name">2 to 5h</span>
+                <span class="pl-card-sub">A marathon, a long ride or trail.</span>
+              </label>
+              <label class="pl-card">
+                <input type="radio" name="event" value="long">
+                <span class="pl-card-name">5h and up</span>
+                <span class="pl-card-sub">An ultra, an Ironman, an all-dayer.</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="pl-q" id="sb-q-when" hidden>
+            <legend class="pl-q-head"><span class="kicker-num">3</span><span class="pl-q-title">How far out is it?</span></legend>
+            <div class="pl-seg">
+              <label class="pl-seg-opt"><input type="radio" name="when" value="far"><span><b>4+</b><small>months</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="when" value="build" checked><span><b>2&ndash;4</b><small>months</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="when" value="near"><span><b>&lt; 2</b><small>months</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="when" value="now"><span><b>This</b><small>month</small></span></label>
+            </div>
+            <div class="field sb-race">
+              <label for="sb-race">Race day <small>(optional)</small></label>
+              <input id="sb-race" type="date">
+              <p class="sb-hint">Add it and we&rsquo;ll offer you a bigger box in race month. Never automatically.</p>
+            </div>
+          </fieldset>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="kicker-num" data-num="4">4</span><span class="pl-q-title">Sessions over an hour, each week?</span></legend>
+            <div class="pl-seg">
+              <label class="pl-seg-opt"><input type="radio" name="sessions" value="1" checked><span><b>0&ndash;1</b><small>a week</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="sessions" value="2"><span><b>2</b><small>a week</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="sessions" value="3"><span><b>3</b><small>a week</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="sessions" value="4"><span><b>4+</b><small>a week</small></span></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="kicker-num" data-num="5">5</span><span class="pl-q-title">Your longest one, most weeks?</span></legend>
+            <div class="pl-seg">
+              <label class="pl-seg-opt"><input type="radio" name="longest" value="1"><span><b>&lt; 1&frac12;h</b><small>short</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="longest" value="2" checked><span><b>1&frac12;&ndash;2&frac12;h</b><small>solid</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="longest" value="3"><span><b>2&frac12;&ndash;4h</b><small>long</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="longest" value="4"><span><b>4h+</b><small>epic</small></span></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="kicker-num" data-num="6">6</span><span class="pl-q-title">How do you fuel now?</span></legend>
+            <div class="sb-chips">
+              <label class="sb-chip"><input type="radio" name="rate" value="none"><span>I don&rsquo;t really</span></label>
+              <label class="sb-chip"><input type="radio" name="rate" value="one"><span>About 1 gel an hour</span></label>
+              <label class="sb-chip"><input type="radio" name="rate" value="more"><span>1 to 2 an hour</span></label>
+              <label class="sb-chip"><input type="radio" name="rate" value="max"><span>2+ an hour</span></label>
+              <label class="sb-chip"><input type="radio" name="rate" value="unsure" checked><span>Not sure</span></label>
+            </div>
+            <p class="sb-hint">One Supa Juice gel is 40g of carbs.</p>
+          </fieldset>
+        </form>
+
+        <!-- The box the answers point to. subscribe.js fills it in. -->
+        <section class="pl-plan sb-plan" id="sb-plan" aria-labelledby="sb-plan-title" aria-live="polite">
+          <p class="kicker kicker--sun"><span class="kicker-num">&#10003;</span>Your box</p>
+          <div class="pl-big">
+            <span class="pl-big-badge"><b id="sb-count">10</b><small>gels</small></span>
+            <div class="pl-big-text">
+              <h2 class="pl-plan-title" id="sb-plan-title">Supa 10</h2>
+              <p class="pl-plan-sub" id="sb-plan-sub"></p>
+            </div>
+          </div>
+
+          <ul class="pl-stats">
+            <li class="pl-stat"><span class="pl-stat-label">A gel</span><b class="pl-stat-num" id="sb-each">R22</b><small class="pl-stat-unit" id="sb-each-unit">instead of R25</small></li>
+            <li class="pl-stat"><span class="pl-stat-label">A month</span><b class="pl-stat-num" id="sb-month">R220</b><small class="pl-stat-unit" id="sb-month-unit">plus delivery</small></li>
+            <li class="pl-stat"><span class="pl-stat-label">You save</span><b class="pl-stat-num" id="sb-save">R30</b><small class="pl-stat-unit">a month</small></li>
+          </ul>
+
+          <div>
+            <h3 class="pl-h3">Or pick another box</h3>
+            <div class="sb-plans" id="sb-plans" role="radiogroup" aria-label="Boxes"></div>
+          </div>
+
+          <div class="pl-cta">
+            <button type="button" class="btn-slant sb-go" id="sb-go">Choose Supa 10</button>
+          </div>
+          <p class="sb-small">You pay for each box when it&rsquo;s ready, with one tap from your email. Nothing comes off your card by itself.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- Step 2: set up the box. Shown once a box is chosen. -->
+    <section class="sb-setup" id="sb-setup" aria-labelledby="sb-setup-title" hidden>
+      <div class="wrap sb-setup-inner">
+        <form class="pl-form sb-setup-form" id="sb-setup-form" novalidate>
+          <div class="sb-setup-head">
+            <p class="kicker"><span class="kicker-num">&rarr;</span>Nearly there</p>
+            <h2 class="sb-h2" id="sb-setup-title">Set up your <span id="sb-setup-plan">Supa 10</span></h2>
+            <button type="button" class="sb-link" id="sb-back">Change box</button>
+          </div>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="pl-q-title">Flavours</span></legend>
+            <div class="sb-flav">
+              <div class="sb-flav-row sb-flav-row--orange">
+                <span class="sb-flav-name">Orange</span>
+                <button type="button" class="sb-step" data-flav="orange" data-d="-1" aria-label="One less Orange">&minus;</button>
+                <output class="sb-flav-n" id="sb-orange" aria-live="polite">5</output>
+                <button type="button" class="sb-step" data-flav="orange" data-d="1" aria-label="One more Orange">+</button>
+              </div>
+              <div class="sb-flav-row sb-flav-row--cranberry">
+                <span class="sb-flav-name">Cranberry</span>
+                <button type="button" class="sb-step" data-flav="cranberry" data-d="-1" aria-label="One less Cranberry">&minus;</button>
+                <output class="sb-flav-n" id="sb-cranberry" aria-live="polite">5</output>
+                <button type="button" class="sb-step" data-flav="cranberry" data-d="1" aria-label="One more Cranberry">+</button>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="pl-q-title">How it gets to you</span></legend>
+            <div class="pl-seg pl-seg--three sb-ship">
+              <label class="pl-seg-opt"><input type="radio" name="ship" value="locker" checked><span><b>Pudo</b><small id="sb-fee-locker">locker</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="ship" value="door"><span><b>Door</b><small id="sb-fee-door">to your door</small></span></label>
+              <label class="pl-seg-opt"><input type="radio" name="ship" value="collect"><span><b>Collect</b><small id="sb-collect-note">Sea Point</small></span></label>
+            </div>
+            <div class="field sb-gap" id="sb-locker-field">
+              <label for="sb-address">Your address</label>
+              <input id="sb-address" type="text" autocomplete="street-address" maxlength="300">
+              <p class="sb-hint">We pick the Pudo locker nearest to you.</p>
+            </div>
+            <div class="sb-gap" id="sb-door-fields" hidden>
+              <div class="field">
+                <label for="sb-street">Street number and name</label>
+                <input id="sb-street" type="text" autocomplete="address-line1" maxlength="120">
+              </div>
+              <div class="field">
+                <label for="sb-unit">Unit and complex <small>(if any)</small></label>
+                <input id="sb-unit" type="text" autocomplete="address-line2" maxlength="80">
+              </div>
+              <div class="field">
+                <label for="sb-suburb">Suburb</label>
+                <input id="sb-suburb" type="text" autocomplete="address-level3" maxlength="80">
+              </div>
+              <div class="sb-two">
+                <div class="field">
+                  <label for="sb-city">City or town</label>
+                  <input id="sb-city" type="text" autocomplete="address-level2" maxlength="80">
+                </div>
+                <div class="field">
+                  <label for="sb-code">Postal code</label>
+                  <input id="sb-code" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="postal-code" maxlength="4">
+                </div>
+              </div>
+              <div class="field">
+                <label for="sb-province">Province</label>
+                <select id="sb-province" class="select" autocomplete="address-level1">
+                  <option value="" selected>Choose your province</option>
+                  <option>Eastern Cape</option>
+                  <option>Free State</option>
+                  <option>Gauteng</option>
+                  <option>KwaZulu-Natal</option>
+                  <option>Limpopo</option>
+                  <option>Mpumalanga</option>
+                  <option>North West</option>
+                  <option>Northern Cape</option>
+                  <option>Western Cape</option>
+                </select>
+              </div>
+              <p class="sb-hint" id="sb-door-msg" aria-live="polite"></p>
+            </div>
+            <p class="sb-hint sb-gap" id="sb-collect-hint" hidden>We&rsquo;ll be in touch each month to arrange a time.</p>
+          </fieldset>
+
+          <fieldset class="pl-q">
+            <legend class="pl-q-head"><span class="pl-q-title">You</span></legend>
+            <div class="field">
+              <label for="sb-name">Your name</label>
+              <input id="sb-name" type="text" autocomplete="name" maxlength="80">
+            </div>
+            <div class="field">
+              <label for="sb-email">Email</label>
+              <input id="sb-email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120">
+              <p class="sb-hint">Your box emails, with the tap-to-pay link, come here.</p>
+            </div>
+            <div class="field">
+              <label for="sb-phone">Phone number</label>
+              <input id="sb-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20">
+            </div>
+            <input type="text" name="website" id="sb-website" class="sb-trap" tabindex="-1" autocomplete="off" aria-hidden="true">
+          </fieldset>
+
+          <div class="sb-total" id="sb-total">
+            <div class="sb-total-lines" id="sb-total-lines"></div>
+            <p class="sb-total-sum"><span>First box today</span><b id="sb-total-sum">R0</b></p>
+          </div>
+          <p class="sb-error" id="sb-error" role="alert" hidden></p>
+          <button type="submit" class="btn-slant sb-submit" id="sb-submit">Subscribe and pay</button>
+          <p class="sb-small sb-small--ink">Then once a month we email you when your next box is ready: one tap to pay, and we make it fresh. Pause, skip or cancel any time from the link in that email.</p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Managing a subscription: subscribe.html#manage=... from a box email. -->
+    <section class="sb-manage" id="sb-manage" aria-labelledby="sb-manage-title" hidden>
+      <div class="wrap sb-setup-inner">
+        <div class="pl-form sb-manage-card">
+          <div class="sb-setup-head">
+            <p class="kicker"><span class="kicker-num">&#9733;</span>Your subscription</p>
+            <h2 class="sb-h2" id="sb-manage-title">Loading&hellip;</h2>
+            <p class="sb-status" id="sb-status"></p>
+          </div>
+          <div id="sb-manage-body" hidden>
+            <div class="sb-due" id="sb-due" hidden>
+              <p id="sb-due-text"></p>
+              <a class="btn-slant" id="sb-due-pay" href="#">Pay this box</a>
+            </div>
+            <div class="sb-offer" id="sb-offer" hidden>
+              <p id="sb-offer-text"></p>
+              <div class="sb-offer-btns">
+                <button type="button" class="btn-slant" id="sb-offer-yes">Switch</button>
+                <button type="button" class="sb-link" id="sb-offer-no">No thanks</button>
+              </div>
+            </div>
+
+            <div class="pl-q">
+              <h3 class="pl-q-head"><span class="pl-q-title">Box size</span></h3>
+              <div class="sb-plans sb-plans--light" id="sb-m-plans" role="radiogroup" aria-label="Box size"></div>
+              <p class="sb-hint" id="sb-m-plan-hint"></p>
+            </div>
+
+            <div class="pl-q">
+              <h3 class="pl-q-head"><span class="pl-q-title">Flavours</span></h3>
+              <div class="sb-flav">
+                <div class="sb-flav-row sb-flav-row--orange">
+                  <span class="sb-flav-name">Orange</span>
+                  <button type="button" class="sb-step" data-mflav="orange" data-d="-1" aria-label="One less Orange">&minus;</button>
+                  <output class="sb-flav-n" id="sb-m-orange">0</output>
+                  <button type="button" class="sb-step" data-mflav="orange" data-d="1" aria-label="One more Orange">+</button>
+                </div>
+                <div class="sb-flav-row sb-flav-row--cranberry">
+                  <span class="sb-flav-name">Cranberry</span>
+                  <button type="button" class="sb-step" data-mflav="cranberry" data-d="-1" aria-label="One less Cranberry">&minus;</button>
+                  <output class="sb-flav-n" id="sb-m-cranberry">0</output>
+                  <button type="button" class="sb-step" data-mflav="cranberry" data-d="1" aria-label="One more Cranberry">+</button>
+                </div>
+              </div>
+              <button type="button" class="sb-pill" id="sb-m-flav-save" hidden>Save flavours</button>
+            </div>
+
+            <div class="pl-q">
+              <h3 class="pl-q-head"><span class="pl-q-title">Race day</span></h3>
+              <div class="sb-race-row">
+                <div class="field">
+                  <label for="sb-m-race">We&rsquo;ll offer a bigger box in race month</label>
+                  <input id="sb-m-race" type="date">
+                </div>
+                <button type="button" class="sb-pill" id="sb-m-race-save">Save</button>
+              </div>
+            </div>
+
+            <div class="pl-q" id="sb-m-pause-q">
+              <h3 class="pl-q-head"><span class="pl-q-title">Need a break?</span></h3>
+              <div class="sb-pause" id="sb-m-pause">
+                <button type="button" class="sb-pill" data-op="skip">Skip the next box</button>
+                <button type="button" class="sb-pill" data-op="pause" data-months="1">Pause 1 month</button>
+                <button type="button" class="sb-pill" data-op="pause" data-months="2">Pause 2 months</button>
+                <button type="button" class="sb-pill" data-op="pause" data-months="3">Pause 3 months</button>
+                <button type="button" class="sb-pill" data-op="pause" data-months="0">Pause until I restart</button>
+              </div>
+              <button type="button" class="btn-slant sb-restart" id="sb-m-resume" hidden>Restart my boxes</button>
+            </div>
+
+            <div class="sb-cancel">
+              <button type="button" class="sb-link sb-link--quiet" id="sb-m-cancel">Cancel my subscription</button>
+              <div class="sb-confirm" id="sb-m-cancel-confirm" hidden>
+                <p>Sure? You can always restart from this page. A box you&rsquo;ve already paid for still comes.</p>
+                <button type="button" class="sb-pill sb-pill--danger" id="sb-m-cancel-yes">Yes, cancel</button>
+                <button type="button" class="sb-link" id="sb-m-cancel-no">Keep it</button>
+              </div>
+            </div>
+            <p class="sb-done" id="sb-m-msg" role="status" aria-live="polite" hidden></p>
+          </div>
+          <p class="sb-error" id="sb-m-error" role="alert" hidden></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sb-faq wrap" id="sb-faq" aria-label="How it works">
+      <details class="pl-why">
+        <summary>How does it work?</summary>
+        <div class="pl-why-body">
+          <p><b>Each month,</b> on the same date you started, we email you that your box is ready, with a one-tap link to pay by card. Once it&rsquo;s paid, we make it fresh and send it. Nothing is charged automatically.</p>
+          <p><b>Delivery</b> is free from 20 gels. Smaller boxes pay the usual Pudo locker or door price.</p>
+          <p><b>Changing things</b> is in every box email: a bigger or smaller box, flavours, skip a month, pause after your race, or cancel.</p>
+          <p class="pl-why-fine">The suggestion is a starting point from your answers, not a rule. Pick whichever box suits you.</p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-inner">
+      <div class="foot-brand">
+        <p class="foot-mark">Supa<br>Juice</p>
+        <p class="foot-text">Small-batch energy gels from Cape Town.<br>Collect in Sea Point, or we send them to you.</p>
+        <p class="foot-links"><a href="index.html">Home</a><a href="subscribe.html">Subscribe</a><a href="about.html">Our story</a><a href="index.html#order">Order gels</a><a href="info.html#delivery">Delivery</a><a href="info.html#contact">Contact</a></p>
+        <p class="foot-text foot-contact">267 High Level Road, Sea Point, Cape Town<br><a href="mailto:supajuice02@gmail.com">supajuice02@gmail.com</a> &middot; <a href="tel:+27798511889">079 851 1889</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js?v=20261112a"></script>
+  <script src="shared.js?v=20261210free"></script>
+  <script src="subscribe.js?v=20261214sub"></script>
+</body>
+</html>
