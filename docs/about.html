@@ -13,12 +13,18 @@
   <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="stylesheet" href="app.css?v=20261112a">
-  <link rel="stylesheet" href="shop.css?v=20261211idx">
+  <link rel="stylesheet" href="shop.css?v=20261220hol">
   <link rel="stylesheet" href="about.css?v=20261112a">
   <script src="pixel.js?v=20261112p" async></script>
 </head>
 <body class="shop about">
   <a class="skip" href="#story">Skip to the story</a>
+
+  <!-- Holiday notice: shows until 12 Jan 2027, then hides itself. Delete this block once it's gone. -->
+  <div class="holiday-note" id="holiday-note" role="status">
+    <strong>Orders are open!</strong> <span>Couriers close over the holidays, so orders ship from the first week of January.</span>
+  </div>
+  <script>if (new Date() >= new Date('2027-01-12')) document.getElementById('holiday-note').hidden = true;</script>
 
   <header class="bar">
     <a class="promo" href="subscribe.html">New: <strong class="promo-code">Supa Subscriptions</strong>, gels every month for less</a>
