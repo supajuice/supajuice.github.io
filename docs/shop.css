@@ -1905,3 +1905,21 @@ html:has(body.shop .sx) { scroll-padding-top: 162px; }
   text-transform: uppercase;
   transform: skewX(-8deg);
 }
+
+/* Holiday notice: a band above the header that scrolls away, so it's seen on arrival without taking up space. */
+.shop .holiday-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2em 0.45em;
+  padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  padding-top: max(10px, env(safe-area-inset-top));
+  background: var(--blue-deep);
+  color: #ffffff;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  text-align: center;
+}
+.shop .holiday-note strong { color: var(--sun); font-weight: 800; }
+.shop .holiday-note[hidden] { display: none; }
